@@ -85,7 +85,11 @@ struct ModelPickerView: View {
 
     private var columns: some View {
         HStack(spacing: 14) {
-            sortButton(.name, title: L("Model")).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 14) {
+                sortButton(.name, title: L("Model"))
+                if provider != .compatible { sortButton(.newest, title: L("Newest")) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             sortButton(.input, title: L("Input")).frame(width: Self.metricWidths.price, alignment: .trailing)
             sortButton(.output, title: L("Output")).frame(width: Self.metricWidths.price, alignment: .trailing)
             Text(L("Reference speed")).lineLimit(1).minimumScaleFactor(0.8).frame(width: Self.metricWidths.speed, alignment: .trailing)
@@ -100,7 +104,7 @@ struct ModelPickerView: View {
             sort = value
             limit = 40
         } label: {
-            Text(verbatim: title + (sort == value ? " ↑" : ""))
+            Text(verbatim: title + (sort == value ? (value == .newest ? " ↓" : " ↑") : ""))
                 .foregroundStyle(sort == value ? PrismTheme.accentStrong : PrismTheme.textSecondary)
                 .padding(.vertical, 3)
                 .contentShape(Rectangle())
@@ -197,11 +201,13 @@ struct ModelPickerView: View {
             model.contextWindow.map { L("\($0.formatted(.number.notation(.compactName))) context") },
             model.supportsImages == true ? L("Images") : nil,
             model.supportsTools == true ? L("Tools") : nil,
+            model.releasedAt.map { L("Released \($0.formatted(.iso8601.year().month().day()))") },
+            model.retiresAt.map { L("Shuts down \($0.formatted(.iso8601.year().month().day()))") },
         ].compactMap { $0 }
         if !chips.isEmpty {
             HStack(spacing: 8) {
                 ForEach(chips, id: \.self) { chip in
-                    Text(verbatim: chip)
+                    Text(verbatim: chip).lineLimit(1)
                 }
             }
             .font(.system(size: 10))

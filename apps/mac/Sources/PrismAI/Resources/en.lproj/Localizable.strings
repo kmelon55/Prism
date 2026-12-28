@@ -386,3 +386,6 @@
 "Could not read tool settings." = "Could not read tool settings.";
 "Change" = "Change";
 "Stop the reply" = "Stop the reply";
+"Newest" = "Newest";
+"Released %@" = "Released %@";
+"Shuts down %@" = "Shuts down %@";

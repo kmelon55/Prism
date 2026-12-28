@@ -391,3 +391,6 @@
 "Error type: %@" = "오류 유형: %@";
 "OpenAI-compatible" = "OpenAI 호환 서버";
 "OpenAI-compatible API" = "OpenAI 호환 API";
+"Newest" = "최신순";
+"Released %@" = "%@ 출시";
+"Shuts down %@" = "%@ 종료";

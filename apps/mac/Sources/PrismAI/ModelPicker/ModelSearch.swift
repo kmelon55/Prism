@@ -48,11 +48,13 @@ struct ModelSearch: Sendable {
 }
 
 enum ModelSort: String, CaseIterable, Sendable {
-    case name, input, output
+    case name, newest, input, output
 
     func sorted(_ models: [AIModel]) -> [AIModel] {
         models.sorted { a, b in
             switch self {
+            case .newest where a.releasedAt != b.releasedAt:
+                return (a.releasedAt ?? .distantPast) > (b.releasedAt ?? .distantPast)
             case .input where (a.inputPrice ?? .infinity) != (b.inputPrice ?? .infinity):
                 return (a.inputPrice ?? .infinity) < (b.inputPrice ?? .infinity)
             case .output where (a.outputPrice ?? .infinity) != (b.outputPrice ?? .infinity):

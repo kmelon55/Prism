@@ -54,7 +54,7 @@ native write lock. Settings changes synchronize through native notifications and
 The renderer only acknowledges model selection after native persistence succeeds.
 
 Gateway input/output and OpenRouter prompt/completion prices are converted from USD per token to
-USD per million tokens. Rows show both prices and support ascending input/output price sorting.
+USD per million tokens. Rows show both prices and support ascending input/output price and newest-first sorting, with release and shutdown dates when the catalog has them.
 Zero remains $0; absent prices display `미제공`. Tiered/provider-variable prices carry an asterisk.
 OpenAI's model listing has no prices; its settings provide a direct official pricing link instead.
 Displayed rates are catalog base prices, excluding cache and other conditional charges.

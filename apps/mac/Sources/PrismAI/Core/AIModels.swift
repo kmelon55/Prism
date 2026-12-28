@@ -11,9 +11,13 @@ public struct AIModel: Identifiable, Equatable, Sendable {
     public var inputPrice: Double?
     public var outputPrice: Double?
     public var pricingVariable = false
+    public var releasedAt: Date?
+    /// When the provider says it will shut the model down.
+    public var retiresAt: Date?
 
     public init(id: String, name: String, contextWindow: Int? = nil, maxOutputTokens: Int? = nil, supportsTools: Bool? = nil,
-                supportsImages: Bool? = nil, inputPrice: Double? = nil, outputPrice: Double? = nil, pricingVariable: Bool = false) {
+                supportsImages: Bool? = nil, inputPrice: Double? = nil, outputPrice: Double? = nil, pricingVariable: Bool = false,
+                releasedAt: Date? = nil, retiresAt: Date? = nil) {
         self.id = id
         self.name = name
         self.contextWindow = contextWindow
@@ -23,6 +27,8 @@ public struct AIModel: Identifiable, Equatable, Sendable {
         self.inputPrice = inputPrice
         self.outputPrice = outputPrice
         self.pricingVariable = pricingVariable
+        self.releasedAt = releasedAt
+        self.retiresAt = retiresAt
     }
 }
 
@@ -79,7 +85,11 @@ enum AIModelCatalog {
                 inputPrice: priced ? millionTokenPrice(pricing[provider == .openrouter ? "prompt" : "input"]) : nil,
                 outputPrice: priced ? millionTokenPrice(pricing[provider == .openrouter ? "completion" : "output"]) : nil,
                 pricingVariable: ["overrides", "input_tiers", "output_tiers"].contains { pricing[$0].array?.isEmpty == false }
-                    || pricing["varies_by_provider"].bool == true
+                    || pricing["varies_by_provider"].bool == true,
+                // Vercel's `created` is when it listed the model, so prefer the release date.
+                releasedAt: provider == .compatible ? nil
+                    : (row["released"].double ?? row["created"].double).flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0) : nil },
+                retiresAt: row["deprecated_at"].double.map { Date(timeIntervalSince1970: $0 / 1000) }
             )
         }
         return models.values.sorted { $0.id < $1.id }

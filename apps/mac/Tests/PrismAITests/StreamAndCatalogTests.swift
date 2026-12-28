@@ -176,4 +176,16 @@ struct ModelSearchTests {
         #expect(ModelSort.input.sorted(rows).map(\.id) == ["c", "b", "a"])
         #expect(ModelSort.name.sorted(rows).map(\.id) == ["a", "b", "c"])
     }
+
+    @Test func sortsNewestFirstWithUnknownDatesLast() throws {
+        func row(_ id: String, _ extra: [String: JSON]) -> JSON {
+            .object(["id": .string(id), "type": "language", "modalities": ["input": ["text"], "output": ["text"]]].merging(extra) { $1 })
+        }
+        let rows = try AIModelCatalog.parse(.vercel, ["data": [
+            row("a/unknown", [:]), row("a/old", ["released": 1_700_000_000, "created": 1_799_000_000]),
+            row("a/new", ["released": 1_787_702_400, "deprecated_at": 1_803_600_000_000]),
+        ]])
+        #expect(ModelSort.newest.sorted(rows).map(\.id) == ["a/new", "a/old", "a/unknown"])
+        #expect(rows.first { $0.id == "a/new" }?.retiresAt == Date(timeIntervalSince1970: 1_803_600_000))
+    }
 }
