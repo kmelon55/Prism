@@ -1,6 +1,8 @@
 import AppKit
+import PrismAI
 import PrismBackup
 import PrismClipboard
+import PrismDictation
 import PrismKit
 import PrismLibrary
 import PrismUpdates
@@ -81,9 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, PrismContext {
     }
 
     /// Library owns favorites; the palette applies them to every provider's rows. Clipboard saves snippets
-    /// through Library too, without the modules importing each other.
+    /// through Library too, and dictation opens AI Chat, without the modules importing each other.
     private func installFavorites() {
         ClipboardFeature.onSaveAsSnippet = { LibraryFeature.createSnippet(text: $0) }
+        DictationFeature.onAskAI = { AIFeature.openChat(draft: $0) }
         palette.model.favoriteOrder = { LibraryFavorites.shared?.order(of: $0) }
         palette.model.favoriteAction = { LibraryFavorites.shared?.toggleAction(for: $0) }
         let usage = usage

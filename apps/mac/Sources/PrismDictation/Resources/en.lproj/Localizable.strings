@@ -25,7 +25,6 @@
 "Realtime-only model" = "Realtime-only model";
 "Check Again" = "Check Again";
 "Use This Provider" = "Use This Provider";
-"Local · whisper.cpp" = "Local · whisper.cpp";
 "Could not save the API key." = "Could not save the API key.";
 "Choose model" = "Choose model";
 "Download once to transcribe on this Mac. Local speech recognition needs no API key and does not upload audio." = "Download once to transcribe on this Mac. Local speech recognition needs no API key and does not upload audio.";
@@ -46,7 +45,6 @@
 "Shows the cancel, paste and send keys beside the waveform." = "Shows the cancel, paste and send keys beside the waveform.";
 "Double-tap shortcuts need Accessibility permission for Prism." = "Double-tap shortcuts need Accessibility permission for Prism.";
 "Could not back up the recording. Original location: " = "Could not back up the recording. Original location: ";
-"Speech engine ready" = "Speech engine ready";
 "Spoken language" = "Spoken language";
 "Choose a speech model that supports file transcription." = "Choose a speech model that supports file transcription.";
 "Set up the custom server in AI settings." = "Set up the custom server in AI settings.";
@@ -109,7 +107,6 @@
 "Could not confirm insertion. The text is on the clipboard." = "Could not confirm insertion. The text is on the clipboard.";
 "Installing speech engine…" = "Installing speech engine…";
 "Enter an API key without spaces or line breaks." = "Enter an API key without spaces or line breaks.";
-"Choose a local Whisper model file." = "Choose a local Whisper model file.";
 "Model downloaded. Install the speech engine, then select the model to use it." = "Model downloaded. Install the speech engine, then select the model to use it.";
 "Speech model" = "Speech model";
 "Change" = "Change";
@@ -154,7 +151,6 @@
 "Speech engine installation is already running." = "Speech engine installation is already running.";
 "Record Shortcut" = "Record Shortcut";
 "Use This Model" = "Use This Model";
-"Speech engine required" = "Speech engine required";
 "Copy the result without pasting." = "Copy the result without pasting.";
 "Transcription API error (%lld): The request could not be processed. Check the API key, model and usage limits." = "Transcription API error (%lld): The request could not be processed. Check the API key, model and usage limits.";
 "Use a different shortcut for each recording action." = "Use a different shortcut for each recording action.";
@@ -191,7 +187,6 @@
 "Model download cancelled." = "Model download cancelled.";
 "Could not connect to the model list. Check the network and API address." = "Could not connect to the model list. Check the network and API address.";
 "Another local model is downloading. Wait or cancel it first." = "Another local model is downloading. Wait or cancel it first.";
-"Existing Whisp models and custom whisper.cpp files are used in place, without changes." = "Existing Whisp models and custom whisper.cpp files are used in place, without changes.";
 "Recognition hints and vocabulary" = "Recognition hints and vocabulary";
 "No results." = "No results.";
 "Could not copy to the clipboard." = "Could not copy to the clipboard.";
@@ -235,3 +230,18 @@
 "Structure prompt" = "Structure prompt";
 "Vocabulary · one per line" = "Vocabulary · one per line";
 "Describes the current step beside the waveform while transcribing." = "Describes the current step beside the waveform while transcribing.";
+"Shuts down %@" = "Shuts down %@";
+"This build of Prism has no built-in speech engine. Reinstall Prism or choose a Whisper model." = "This build of Prism has no built-in speech engine. Reinstall Prism or choose a Whisper model.";
+"The fastest choice, and more accurate than Whisper Large v3 Turbo in Korean. Detects 14 languages." = "The fastest choice, and more accurate than Whisper Large v3 Turbo in Korean. Detects 14 languages.";
+"The most accurate local model for Korean. Slightly slower than Nano and needs more memory." = "The most accurate local model for Korean. Slightly slower than Nano and needs more memory.";
+"Choose a speech model in Dictation settings." = "Choose a speech model in Dictation settings.";
+"Choose a local speech model file." = "Choose a local speech model file.";
+"On this Mac" = "On this Mac";
+"Whisper models" = "Whisper models";
+"Recommended" = "Recommended";
+"whisper.cpp ready" = "whisper.cpp ready";
+"Whisper models need whisper.cpp" = "Whisper models need whisper.cpp";
+"Existing Whisp models, custom whisper.cpp files and transcribe.cpp GGUF models are used in place, without changes." = "Existing Whisp models, custom whisper.cpp files and transcribe.cpp GGUF models are used in place, without changes.";
+"Ask AI by Voice" = "Ask AI by Voice";
+"Speak a question · Run again to open it in AI Chat" = "Speak a question · Run again to open it in AI Chat";
+"Only part of the speech was transcribed. The recording is in Dictation Recovery." = "Only part of the speech was transcribed. The recording is in Dictation Recovery.";

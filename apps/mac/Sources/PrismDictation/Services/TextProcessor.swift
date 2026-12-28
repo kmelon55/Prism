@@ -74,17 +74,16 @@ struct TextProcessor: Sendable {
             throw DictationError(String(localized: "Dictation is too long to refine. The original text is available.", bundle: .module.prismLocalized))
         }
         let messages: [[String: String]] = [["role": "system", "content": instruction], ["role": "user", "content": text]]
-        let body: [String: Any] = provider == .openai
+        var body: [String: Any] = provider == .openai
             ? ["model": model, "input": messages, "store": false, "max_output_tokens": 4096]
             : ["model": model, "messages": messages, "max_tokens": 4096]
-        var request = URLRequest(url: endpoint.url)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 20
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let key = endpoint.apiKey { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
-        let (data, http) = try await DictationHTTP.send(request, session: session, limit: 4 * 1_048_576,
-                                                         tooLarge: String(localized: "Text processing was incomplete. Used the original text.", bundle: .module.prismLocalized))
+        // Editing a sentence needs little thought, and models default to far more than a waiting speaker wants.
+        if provider != .compatible { body["reasoning"] = ["effort": "low"] }
+        var (data, http) = try await send(body, to: endpoint)
+        if [400, 422].contains(http.statusCode), body.removeValue(forKey: "reasoning") != nil {
+            // Models without a reasoning setting may reject the field.
+            (data, http) = try await send(body, to: endpoint)
+        }
         guard (200..<300).contains(http.statusCode) else {
             throw DictationError(String(localized: "Text processing failed (\(http.statusCode)). Used the original text.", bundle: .module.prismLocalized))
         }
@@ -92,6 +91,17 @@ struct TextProcessor: Sendable {
             throw DictationError(String(localized: "Text processing was incomplete. Used the original text.", bundle: .module.prismLocalized))
         }
         return (output, UsageMeasurement(response: data))
+    }
+
+    private func send(_ body: [String: Any], to endpoint: TextEndpoint) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: endpoint.url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let key = endpoint.apiKey { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        return try await DictationHTTP.send(request, session: session, limit: 4 * 1_048_576,
+                                            tooLarge: String(localized: "Text processing was incomplete. Used the original text.", bundle: .module.prismLocalized))
     }
 
     /// The completed text, or nil for truncated or empty responses.

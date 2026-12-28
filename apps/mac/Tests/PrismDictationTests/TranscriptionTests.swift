@@ -78,7 +78,7 @@ struct TranscriptionTests {
         let wav = try folder.file("fixture.wav")
         let text = try await LocalWhisperService().transcribe(audioURL: wav, executableURL: try folder.whisperFixture(),
                                                               modelURL: folder.url.appending(path: "model.bin"), language: "auto", prompt: "")
-        #expect(text == "local fixture transcript")
+        #expect(text.text == "local fixture transcript")
         #expect(!FileManager.default.fileExists(atPath: wav.deletingPathExtension().appendingPathExtension("transcript.txt").path))
     }
 
@@ -106,7 +106,7 @@ struct TranscriptionTests {
         let wav = try folder.file("fixture.wav")
         let echoed = try await LocalWhisperService().transcribe(audioURL: wav, executableURL: executable, modelURL: folder.url.appending(path: "m.bin"),
                                                                 language: "ko", prompt: settings.effectivePrompt)
-        #expect(echoed == settings.effectivePrompt && echoed.contains("Whisper, Prism, Q5"))
+        #expect(echoed.text == settings.effectivePrompt && echoed.text.contains("Whisper, Prism, Q5"))
     }
 
     @Test func failingLocalProcessThrows() async throws {
@@ -141,6 +141,7 @@ struct TranscriptionTests {
         let body = try JSONSerialization.jsonObject(with: MockHTTP.requests(for: "text-chat.invalid").last?.httpBody ?? Data()) as? [String: Any]
         #expect((body?["messages"] as? [[String: String]])?.map { $0["role"] } == ["system", "user"])
         #expect(body?["max_tokens"] as? Int == 4096)
+        #expect(body?["reasoning"] as? [String: String] == ["effort": "low"])
 
         MockHTTP.serve("text-responses.invalid", .init(body: Data(#"{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Prompt."}]}]}"#.utf8)))
         let responses = TextEndpoint(url: URL(string: "https://text-responses.invalid/v1/responses")!, apiKey: "k")
@@ -156,6 +157,24 @@ struct TranscriptionTests {
         await #expect(throws: DictationError.self) {
             _ = try await processor.rewrite(String(repeating: "x", count: 32_001), provider: .vercel, model: "m", instruction: "r", endpoint: chat)
         }
+    }
+
+    @Test func retriesOnceWithoutReasoningWhenAModelRejectsIt() async throws {
+        let host = "text-reasoning.invalid"
+        MockHTTP.serve(host, .init(status: 400, body: Data("{}".utf8)))
+        let endpoint = TextEndpoint(url: URL(string: "https://\(host)/c")!, apiKey: "k")
+        await #expect(throws: DictationError.self) {
+            _ = try await TextProcessor(session: MockHTTP.session()).rewrite("x", provider: .vercel, model: "m", instruction: "r", endpoint: endpoint)
+        }
+        let bodies = MockHTTP.requests(for: host).map { (try? JSONSerialization.jsonObject(with: $0.httpBody ?? Data())) as? [String: Any] }
+        #expect(bodies.map { $0?["reasoning"] != nil } == [true, false])
+    }
+
+    @Test func silenceForWarmUpIsAValidWave() {
+        let wave = LocalWhisperService.silence
+        #expect(wave.count == 44 + 32_000)
+        #expect(wave.prefix(4) == Data("RIFF".utf8) && wave[8..<16] == Data("WAVEfmt ".utf8) && wave[36..<40] == Data("data".utf8))
+        #expect(wave[40..<44] == Data([0x00, 0x7D, 0, 0]))
     }
 
     @Test func textEndpointsNeedKeysExceptCustomServers() throws {

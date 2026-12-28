@@ -13,6 +13,8 @@ struct SpeechModel: Identifiable, Equatable, Sendable {
     let unavailableReason: String?
     let free: Bool
     let pricing: [String: String]
+    /// When the provider says it will shut the model down.
+    var retiresAt: Date?
 
     /// Duration price per hour first, then audio input/output per million tokens. Prices come only from the API.
     var priceText: String {
@@ -40,11 +42,8 @@ struct SpeechModelCatalog: Sendable {
     var source: String
     var mode: Mode
 
-    static let preferredOrder = [
-        "openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe", "google/gemini-3.5-transcribe", "spacexai/grok-stt",
-        "fish-audio/transcribe-1-free", "fish-audio/transcribe-1", "openai/whisper-1", "google/gemini-3.5-transcribe-live",
-        "openai/gpt-realtime-whisper",
-    ]
+    /// Leads the list. Everything else follows by name, then realtime-only models, then models with a shutdown date.
+    static let preferredOrder = ["openai/gpt-transcribe", "google/gemini-transcribe-1", "google/gemini-3.5-transcribe", "spacexai/grok-stt"]
 
     /// The models endpoint for a provider. Built-in providers only ever use their own host.
     static func endpoint(provider: SpeechProvider, baseURL: String) throws -> String {
@@ -118,7 +117,12 @@ struct SpeechModelCatalog: Sendable {
             case .local, .xai: false
             }
             guard include, seen.insert(id).inserted else { continue }
-            let realtime = contains(row, "tags", "websocket-realtime") || id.hasSuffix("-live") || id.contains("realtime")
+            // Streaming models may also transcribe files (`gpt-transcribe`), so the streaming tag alone decides only
+            // when the catalog lists no file price.
+            let unpriced = (row["pricing"] as? [String: Any])?["transcription_duration_cost_per_second"] == nil
+                && (row["pricing"] as? [String: Any])?["input"] == nil
+            let realtime = contains(row, "tags", "websocket-realtime") || id.contains("-live") || id.contains("realtime")
+                || id.hasSuffix("-streaming") || (contains(row, "tags", "websocket-transcription") && unpriced)
             let diarize = provider == .openai && id.contains("diarize")
             var pricing: [String: String] = [:]
             for (key, value) in row["pricing"] as? [String: Any] ?? [:] {
@@ -130,11 +134,16 @@ struct SpeechModelCatalog: Sendable {
                 batchCompatible: !realtime && !diarize,
                 unavailableReason: realtime ? String(localized: "Realtime-only model", bundle: .module.prismLocalized)
                     : diarize ? String(localized: "Speaker diarization options are not supported yet.", bundle: .module.prismLocalized) : nil,
-                free: contains(row, "tags", "free"), pricing: pricing))
+                free: contains(row, "tags", "free"), pricing: pricing,
+                retiresAt: (row["deprecated_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }))
+        }
+        func rank(_ model: SpeechModel) -> Int {
+            if model.retiresAt != nil { return .max }
+            if !model.batchCompatible { return Int.max - 1 }
+            return preferredOrder.firstIndex(of: model.id) ?? preferredOrder.count
         }
         return models.sorted {
-            let left = preferredOrder.firstIndex(of: $0.id) ?? .max
-            let right = preferredOrder.firstIndex(of: $1.id) ?? .max
+            let left = rank($0), right = rank($1)
             return left != right ? left < right : $0.name.lowercased() < $1.name.lowercased()
         }
     }

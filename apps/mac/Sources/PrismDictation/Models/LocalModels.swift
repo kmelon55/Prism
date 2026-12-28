@@ -3,18 +3,47 @@ import Foundation
 import Observation
 import PrismKit
 
-/// A curated whisper.cpp model, pinned to one repository revision and checksum.
+/// The program that runs a local model. Prism ships `builtIn`; whisper.cpp is installed separately.
+enum LocalEngine: Sendable {
+    case builtIn, whisper
+
+    /// GGUF models run on the engine in the app bundle, whisper.cpp `.bin` files on whisper-cli.
+    init(modelPath: String) {
+        self = modelPath.lowercased().hasSuffix(".gguf") ? .builtIn : .whisper
+    }
+
+    /// `Prism.app/Contents/Helpers/prism-transcribe`, or `PRISM_SPEECH_ENGINE` for development builds without one.
+    static var builtInURL: URL? {
+        let override = ProcessInfo.processInfo.environment["PRISM_SPEECH_ENGINE"].map { URL(filePath: $0) }
+        let bundled = Bundle.main.bundleURL.appending(path: "Contents/Helpers/prism-transcribe")
+        return [override, bundled].compactMap { $0 }.first { LocalModelFiles.executable($0.path) }
+    }
+
+    static var missingBuiltIn: DictationError {
+        DictationError(String(localized: "This build of Prism has no built-in speech engine. Reinstall Prism or choose a Whisper model.", bundle: .module.prismLocalized))
+    }
+}
+
+/// A curated local speech model, pinned to one repository revision and checksum.
 struct LocalModel: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let description: String
     let bytes: Int64
     let sha256: String
+    var engine = LocalEngine.whisper
+    /// The Hugging Face repository and commit the file comes from.
+    var repository = "ggerganov/whisper.cpp"
+    var revision = LocalModel.whisperRevision
 
-    var fileName: String { "ggml-\(id).bin" }
+    var fileName: String { engine == .builtIn ? "\(id).gguf" : "ggml-\(id).bin" }
+
+    var isRecommended: Bool { id == Self.recommended.id }
 
     var localizedDescription: String {
         switch id {
+        case "cohere-transcribe-2.0-nano-Q8_0": String(localized: "The fastest choice, and more accurate than Whisper Large v3 Turbo in Korean. Detects 14 languages.", bundle: .module.prismLocalized)
+        case "cohere-transcribe-2.0-Q4_K_M": String(localized: "The most accurate local model for Korean. Slightly slower than Nano and needs more memory.", bundle: .module.prismLocalized)
         case "large-v3-turbo-q5_0": String(localized: "Smaller download with 5-bit quantization. Supports Korean and multilingual dictation.", bundle: .module.prismLocalized)
         case "large-v3-turbo": String(localized: "Fewer decoder layers than Large v3 for faster transcription. Supports Korean.", bundle: .module.prismLocalized)
         case "large-v3": String(localized: "Full-size multilingual model. Needs more memory and processing time. Supports Korean.", bundle: .module.prismLocalized)
@@ -24,9 +53,20 @@ struct LocalModel: Identifiable, Equatable, Sendable {
         }
     }
 
-    static let revision = "5359861c739e955e79d9a303bcbc70fb988958b1"
+    static let whisperRevision = "5359861c739e955e79d9a303bcbc70fb988958b1"
+
+    static let recommended = LocalModel(
+        id: "cohere-transcribe-2.0-nano-Q8_0", name: "Cohere Transcribe 2 Nano",
+        description: "The fastest choice, and more accurate than Whisper Large v3 Turbo in Korean. Detects 14 languages.",
+        bytes: 527_797_280, sha256: "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89", engine: .builtIn,
+        repository: "handy-computer/cohere-transcribe-2.0-nano-gguf", revision: "e964315c3683c5c767418452ccce0819f455ac11")
 
     static let all: [LocalModel] = [
+        recommended,
+        LocalModel(id: "cohere-transcribe-2.0-Q4_K_M", name: "Cohere Transcribe 2",
+                   description: "The most accurate local model for Korean. Slightly slower than Nano and needs more memory.",
+                   bytes: 1_404_711_296, sha256: "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890", engine: .builtIn,
+                   repository: "handy-computer/cohere-transcribe-2.0-gguf", revision: "c5ee570b152bafdede71a08da15a10526d889209"),
         LocalModel(id: "large-v3-turbo-q5_0", name: "Whisper Large v3 Turbo · Q5",
                    description: "Smaller download with 5-bit quantization. Supports Korean and multilingual dictation.",
                    bytes: 574_041_195, sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
@@ -47,7 +87,7 @@ struct LocalModel: Identifiable, Equatable, Sendable {
     static func find(_ id: String) -> LocalModel? { all.first { $0.id == id } }
 
     var downloadURL: URL {
-        URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/\(Self.revision)/\(fileName)")!
+        URL(string: "https://huggingface.co/\(repository)/resolve/\(revision)/\(fileName)")!
     }
 
     static func sizeText(_ bytes: Int64) -> String {

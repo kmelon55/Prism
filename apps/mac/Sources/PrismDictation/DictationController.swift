@@ -9,6 +9,16 @@ enum DictationPhase: String, Sendable {
     var isBusy: Bool { [.preparing, .recording, .transcribing, .processing, .inserting].contains(self) }
 }
 
+/// What happens to the text of a recording.
+enum DictationPurpose: Sendable {
+    /// Inserted into the captured app.
+    case insert
+    /// Structured into a prompt, then inserted.
+    case prompt
+    /// Handed to the AI chat instead of an app.
+    case askAI
+}
+
 /// Everything one recording session needs, resolved when it starts. The key never leaves memory.
 struct DictationConfiguration: Sendable {
     var settings: DictationSettings
@@ -36,7 +46,7 @@ struct RecordingOverlayHint: Identifiable, Equatable {
 @Observable
 final class DictationController {
     typealias Deliver = @MainActor (_ text: String, _ paste: Bool, _ enter: Bool, _ target: TextInsertionTarget?, _ saveToHistory: Bool) async -> TextDeliveryResult
-    typealias Resolve = @MainActor (_ promptMode: Bool) async throws -> DictationConfiguration
+    typealias Resolve = @MainActor (_ purpose: DictationPurpose) async throws -> DictationConfiguration
     typealias Process = @Sendable (ProcessingRequest) async -> ProcessingResult
 
     private(set) var phase = DictationPhase.idle
@@ -64,6 +74,10 @@ final class DictationController {
     @ObservationIgnored private let deliver: Deliver
     /// Loads settings and keys when a session starts. Tests leave it nil and call `configure` directly.
     @ObservationIgnored var resolve: Resolve?
+    /// Reports each finished enhancement: nil when it succeeded, otherwise why the original text was used.
+    @ObservationIgnored var onProcessed: ((String?) -> Void)?
+    /// Reports a transcript that is delivered although the engine stopped before the end of the speech.
+    @ObservationIgnored var onPartialTranscript: (() -> Void)?
     @ObservationIgnored private let process: Process?
     @ObservationIgnored private let ledger: UsageLedger?
     @ObservationIgnored private let controls: RecordingControls
@@ -77,7 +91,9 @@ final class DictationController {
     @ObservationIgnored private var processingTask: Task<Void, Never>?
     @ObservationIgnored private var processingContinuation: CheckedContinuation<ProcessingResult, Never>?
     @ObservationIgnored private(set) var generation: UInt64 = 0
-    @ObservationIgnored private var promptRequested = false
+    @ObservationIgnored private var purpose = DictationPurpose.insert
+    /// Receives the text of an `.askAI` recording instead of the captured app.
+    @ObservationIgnored var onAskAI: ((String) -> Void)?
 
     init(recorder: (any DictationRecording)? = nil, presentsOverlay: Bool = true, toastDuration: Double = 3,
          recovery: DictationRecoveryStore? = nil, modifierShortcuts: ModifierShortcutMonitor? = nil, ledger: UsageLedger? = nil,
@@ -121,8 +137,11 @@ final class DictationController {
     // MARK: Session
 
     /// Starts a recording, or finishes the current one. `fallbackPID` is the target when Prism itself is frontmost.
-    func toggle(fallbackPID: pid_t, promptMode: Bool = false) {
+    func toggle(fallbackPID: pid_t, purpose: DictationPurpose = .insert) {
+        let promptMode = purpose == .prompt
         if phase == .recording {
+            // Asking the AI is a choice of destination, so it also redirects a recording started as dictation.
+            if purpose == .askAI { self.purpose = .askAI }
             stop(paste: promptMode ? true : nil, processAsPrompt: promptMode)
             return
         }
@@ -131,7 +150,7 @@ final class DictationController {
         generation &+= 1
         recoveryEntry = nil
         recoveryWarning = ""
-        promptRequested = promptMode
+        self.purpose = purpose
         processingMode = promptMode ? .prompt : nil
         target = TextInjector.captureTarget(fallbackPID: fallbackPID)
         phase = .preparing
@@ -142,7 +161,7 @@ final class DictationController {
         let session = generation
         work = Task {
             do {
-                let configuration = try await resolve(promptMode)
+                let configuration = try await resolve(purpose)
                 configure(configuration, session: session)
             } catch {
                 configurationFailed(error.localizedDescription, session: session)
@@ -153,12 +172,13 @@ final class DictationController {
     func configure(_ configuration: DictationConfiguration, session: UInt64) {
         guard session == generation, phase == .preparing else { return }
         let settings = configuration.settings
-        if !promptRequested { processingMode = settings.mode.includes(.cleanup) ? .cleanup : nil }
+        if purpose == .insert { processingMode = settings.mode.includes(.cleanup) ? .cleanup : nil }
         self.configuration = configuration
         showRecordingShortcutHints = settings.showRecordingShortcutHints
         showTranscriptionStatus = settings.showTranscriptionStatus
         controls.settings = configuration.controls
         installControls(recording: false)
+        warmUpEngine(settings)
         work = Task {
             do {
                 try await recorder.start()
@@ -189,7 +209,11 @@ final class DictationController {
     func stop(pressEnter: Bool = false, paste: Bool? = nil, processAsPrompt: Bool? = nil) {
         guard phase == .recording, let configuration else { return }
         let settings = configuration.settings
-        if let processAsPrompt, settings.mode.includes(.prompt) {
+        let asksAI = purpose == .askAI
+        if asksAI {
+            // The chat model understands raw speech, so whichever key finishes the recording skips enhancement.
+            processingMode = nil
+        } else if let processAsPrompt, settings.mode.includes(.prompt) {
             processingMode = processAsPrompt ? .prompt : (settings.mode.includes(.cleanup) ? .cleanup : nil)
         } else if processAsPrompt == true {
             // A stale prompt shortcut must not activate a disabled enhancement.
@@ -219,10 +243,10 @@ final class DictationController {
                 if generation == session { transcriptionAudio = nil }
             }
             do {
-                let raw = try await transcribe(audio, configuration: configuration)
+                let transcript = try await transcribe(audio, configuration: configuration)
                 try Task.checkCancellation()
                 guard generation == session else { return }
-                var text = TextPostProcessor.clean(raw, vocabulary: settings.vocabulary)
+                var text = TextPostProcessor.clean(transcript.text, vocabulary: settings.vocabulary)
                 guard !text.isEmpty, text.utf8.count <= 1_048_576 else {
                     throw DictationError(String(localized: "No speech was recognized. Please try again.", bundle: .module.prismLocalized))
                 }
@@ -236,19 +260,33 @@ final class DictationController {
                     let result = await runProcessing(mode, text: text, settings: settings, session: session)
                     try Task.checkCancellation()
                     guard generation == session else { return }
+                    // A failed refinement still delivers the saved original. `onProcessed` lets the app say why.
                     if let refined = result.text?.trimmingCharacters(in: .whitespacesAndNewlines), !refined.isEmpty, refined.utf8.count <= 1_048_576 {
                         text = refined
+                        onProcessed?(nil)
+                    } else if let error = result.error {
+                        onProcessed?(error)
                     }
-                    // A failed refinement delivers the saved original without a notice.
                 }
                 timer?.cancel()
                 lastTranscript = text
                 if let recovery, let entry = recoveryEntry {
                     try recovery.save(text, named: "result.txt", in: entry)
-                    try recovery.finish(entry)
+                    // An incomplete transcript keeps its audio, so the missing speech is not lost.
+                    if !transcript.isPartial { try recovery.finish(entry) }
                 }
+                if transcript.isPartial { onPartialTranscript?() }
                 // Hide before delivery; the live overlay would otherwise fall back to its idle waveform.
                 hideOverlay()
+                if asksAI {
+                    self.configuration = nil
+                    target = nil
+                    removeControls()
+                    phase = .idle
+                    message = ""
+                    onAskAI?(text)
+                    return
+                }
                 phase = .inserting
                 let result = await deliver(text, shouldPaste, pressEnter, target, settings.saveToClipboardHistory)
                 try Task.checkCancellation()
@@ -375,24 +413,34 @@ final class DictationController {
         }
     }
 
-    private func transcribe(_ audio: URL, configuration: DictationConfiguration) async throws -> String {
+    private func transcribe(_ audio: URL, configuration: DictationConfiguration) async throws -> LocalTranscript {
         let settings = configuration.settings
         let model = settings.provider == .local ? URL(filePath: settings.modelPath).lastPathComponent : settings.model
         let ledger = ledger
         let ticket = await Self.detached { ledger?.start(feature: "transcription", provider: settings.provider.rawValue, model: model) }
         let result: TranscriptionResult
+        var isPartial = false
         if settings.provider == .local {
-            let text = try await LocalWhisperService().transcribe(audioURL: audio, executableURL: URL(filePath: settings.whisperPath),
+            guard let executable = settings.localExecutable else { throw LocalEngine.missingBuiltIn }
+            let transcript = try await LocalWhisperService().transcribe(audioURL: audio, executableURL: executable,
                                                                   modelURL: URL(filePath: settings.modelPath), language: settings.language,
                                                                   prompt: settings.effectivePrompt)
-            result = TranscriptionResult(text: text, usage: .local)
+            result = TranscriptionResult(text: transcript.text, usage: .local)
+            isPartial = transcript.isPartial
         } else {
             let remote = RemoteConfiguration(provider: settings.provider, apiKey: configuration.apiKey, baseURL: settings.baseURL, model: settings.model)
             result = try await RemoteTranscriptionService().transcribe(audioURL: audio, configuration: remote, language: settings.language,
                                                                        prompt: settings.effectivePrompt, vocabulary: settings.vocabulary)
         }
         if let ticket { await Self.detached { ledger?.finish(ticket, usage: result.usage) } }
-        return result.text
+        return LocalTranscript(text: result.text, isPartial: isPartial)
+    }
+
+    /// Loads the bundled engine while the user speaks, so transcription starts at once when they stop.
+    private func warmUpEngine(_ settings: DictationSettings) {
+        guard settings.provider == .local, LocalEngine(modelPath: settings.modelPath) == .builtIn, let executable = settings.localExecutable else { return }
+        let model = URL(filePath: settings.modelPath)
+        Task.detached(priority: .utility) { await LocalWhisperService.warmUp(executableURL: executable, modelURL: model) }
     }
 
     private func runProcessing(_ mode: ProcessingMode, text: String, settings: DictationSettings, session: UInt64) async -> ProcessingResult {

@@ -9,9 +9,18 @@ public enum AIFeature {
     public static let captureCommandID = "prism:capture-ai"
     public static let settingsPaneID = "ai"
 
+    @MainActor private static weak var runtime: AIRuntime?
+
+    /// Opens the palette's chat with `text` as a new unsent draft, for spoken questions.
+    @MainActor
+    public static func openChat(draft text: String) {
+        runtime?.showChat(draft: text)
+    }
+
     @MainActor
     public static func make(context: any PrismContext) -> FeatureContribution {
         let runtime = AIRuntime(context: context)
+        Self.runtime = runtime
         let service = runtime.service
         SharedModelPicker.make = { title, current, onSelect, onDismiss in
             let selection = current.flatMap { choice in
@@ -62,6 +71,11 @@ final class AIRuntime {
         let draft = trimmed.range(of: #"^(ai|chat|대화)$"#, options: [.regularExpression, .caseInsensitive]) != nil ? "" : query
         guard let screen = chat?.screen(draft: draft) else { return .keepOpen }
         return .push(screen)
+    }
+
+    func showChat(draft: String) {
+        guard let screen = chat?.screen(draft: draft) else { return }
+        context?.showPalette(screen: screen)
     }
 
     func captureAndAsk() async {

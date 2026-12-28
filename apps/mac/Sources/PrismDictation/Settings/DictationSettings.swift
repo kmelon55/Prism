@@ -8,7 +8,7 @@ enum SpeechProvider: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .local: String(localized: "Local · whisper.cpp", bundle: .module.prismLocalized)
+        case .local: String(localized: "On this Mac", bundle: .module.prismLocalized)
         case .openai: "OpenAI"
         case .vercel: "Vercel AI Gateway"
         case .groq: "Groq"
@@ -286,17 +286,32 @@ struct DictationSettings: Codable, Equatable, Sendable {
         }
     }
 
+    /// The program the selected local model runs on, or nil when this build has no bundled engine.
+    var localExecutable: URL? {
+        LocalEngine(modelPath: modelPath) == .builtIn ? LocalEngine.builtInURL : URL(filePath: whisperPath)
+    }
+
+    /// Whether a local model is chosen, with an engine path when it needs a separate one.
+    var hasLocalModel: Bool {
+        !modelPath.isEmpty && (LocalEngine(modelPath: modelPath) == .builtIn || !whisperPath.isEmpty)
+    }
+
     /// Checks that the files and executable needed to start a recording exist.
     func preflight() throws {
         try validate()
         guard provider == .local else { return }
         var isDirectory: ObjCBool = false
-        guard whisperPath.hasPrefix("/"), FileManager.default.fileExists(atPath: whisperPath, isDirectory: &isDirectory), !isDirectory.boolValue,
-              FileManager.default.isExecutableFile(atPath: whisperPath) else {
-            throw DictationError(String(localized: "Choose an executable whisper.cpp file.", bundle: .module.prismLocalized))
+        guard !modelPath.isEmpty else { throw DictationError(String(localized: "Choose a speech model in Dictation settings.", bundle: .module.prismLocalized)) }
+        switch LocalEngine(modelPath: modelPath) {
+        case .builtIn:
+            guard LocalEngine.builtInURL != nil else { throw LocalEngine.missingBuiltIn }
+        case .whisper:
+            guard LocalModelFiles.executable(whisperPath) else {
+                throw DictationError(String(localized: "Choose an executable whisper.cpp file.", bundle: .module.prismLocalized))
+            }
         }
         guard modelPath.hasPrefix("/"), FileManager.default.fileExists(atPath: modelPath, isDirectory: &isDirectory), !isDirectory.boolValue else {
-            throw DictationError(String(localized: "Choose a local Whisper model file.", bundle: .module.prismLocalized))
+            throw DictationError(String(localized: "Choose a local speech model file.", bundle: .module.prismLocalized))
         }
     }
 }

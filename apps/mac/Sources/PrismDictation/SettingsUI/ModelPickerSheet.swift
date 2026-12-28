@@ -2,7 +2,7 @@ import AppKit
 import PrismKit
 import SwiftUI
 
-/// Change Model: choose a speech provider, then a catalog model, a local Whisper model or a manual ID.
+/// Change Model: choose a speech provider, then a catalog model, a local model or a manual ID.
 struct ModelPickerSheet: View {
     let service: DictationService
     @Environment(\.dismiss) private var dismiss
@@ -287,6 +287,13 @@ private struct SpeechModelRow: View {
     let model: SpeechModel
     let selected: Bool
 
+    private var status: String {
+        let shutdown = model.retiresAt.map { date in
+            String(localized: "Shuts down \(date.formatted(.iso8601.year().month().day()))", bundle: .module.prismLocalized)
+        }
+        return [model.unavailableReason ?? model.priceText, shutdown].compactMap { $0 }.joined(separator: " · ")
+    }
+
     var body: some View {
         HStack {
             Text(verbatim: model.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(PrismTheme.text)
@@ -299,7 +306,7 @@ private struct SpeechModelRow: View {
             Text(verbatim: model.description)
                 .font(.system(size: 12)).foregroundStyle(PrismTheme.textSecondary).lineSpacing(3).lineLimit(2)
         }
-        Text(verbatim: model.unavailableReason ?? model.priceText)
+        Text(verbatim: status)
             .font(.system(size: 11))
             .foregroundStyle(model.batchCompatible ? PrismTheme.textMuted : PrismTheme.warning)
     }
@@ -324,9 +331,18 @@ private struct LocalModelList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 DictationNote(Text("Download once to transcribe on this Mac. Local speech recognition needs no API key and does not upload audio.", bundle: .module.prismLocalized))
+                VStack(spacing: 6) {
+                    ForEach(LocalModel.all.filter { $0.engine == .builtIn }) { model in
+                        row(model)
+                    }
+                }
+                Text("Whisper models", bundle: .module.prismLocalized)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(PrismTheme.textMuted)
+                    .padding(.top, 6)
                 engine
                 VStack(spacing: 6) {
-                    ForEach(LocalModel.all) { model in
+                    ForEach(LocalModel.all.filter { $0.engine == .whisper }) { model in
                         row(model)
                     }
                 }
@@ -365,7 +381,7 @@ private struct LocalModelList: View {
                 .frame(width: 6, height: 6)
                 .padding(.top, 5)
             VStack(alignment: .leading, spacing: 4) {
-                Text(manager.whisperPath != nil ? "Speech engine ready" : "Speech engine required", bundle: .module.prismLocalized)
+                Text(manager.whisperPath != nil ? "whisper.cpp ready" : "Whisper models need whisper.cpp", bundle: .module.prismLocalized)
                     .font(.system(size: 12, weight: .semibold))
                 if let path = manager.whisperPath {
                     Text(verbatim: path).font(.system(size: 11)).foregroundStyle(PrismTheme.textSecondary).lineLimit(1).truncationMode(.middle)
@@ -399,6 +415,13 @@ private struct LocalModelList: View {
         return ModelCard(selected: selected, highlighted: false, action: { select(model) }) {
             HStack {
                 Text(verbatim: model.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(PrismTheme.text)
+                if model.isRecommended {
+                    Text("Recommended", bundle: .module.prismLocalized)
+                        .font(.system(size: 10, weight: .medium)).foregroundStyle(PrismTheme.textSecondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(PrismTheme.surfaceStrong))
+                }
                 Spacer(minLength: 8)
                 if selected {
                     Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(PrismTheme.accent)
@@ -424,14 +447,14 @@ private struct LocalModelList: View {
     private var advanced: some View {
         PrismDisclosure(Text("Advanced · use existing files", bundle: .module.prismLocalized)) {
             VStack(alignment: .leading, spacing: 8) {
-                DictationNote(Text("Existing Whisp models and custom whisper.cpp files are used in place, without changes.", bundle: .module.prismLocalized))
+                DictationNote(Text("Existing Whisp models, custom whisper.cpp files and transcribe.cpp GGUF models are used in place, without changes.", bundle: .module.prismLocalized))
                 pathField(Text("Local model file", bundle: .module.prismLocalized), text: $modelPath, placeholder: "ggml-model.bin", directory: false)
                 pathField(Text(verbatim: "whisper.cpp"), text: $whisperPath, placeholder: DictationSettings.defaultWhisperPath, directory: false)
                 HStack {
                     Spacer()
                     Button(action: useFiles) { Text("Use Local Model", bundle: .module.prismLocalized) }
                         .buttonStyle(.prism)
-                        .disabled(modelPath.isEmpty || whisperPath.isEmpty || locked)
+                        .disabled(modelPath.isEmpty || (whisperPath.isEmpty && LocalEngine(modelPath: modelPath) == .whisper) || locked)
                 }
             }
             .padding(.leading, 15)
@@ -467,9 +490,10 @@ private struct LocalModelList: View {
         Task {
             defer { busy = nil }
             do {
+                if model.engine == .builtIn, LocalEngine.builtInURL == nil { throw LocalEngine.missingBuiltIn }
                 let path = try await manager.prepare(model)
                 manager.refresh(preferredWhisperPath: settings.whisperPath)
-                guard let whisper = manager.whisperPath else {
+                if model.engine == .whisper, manager.whisperPath == nil {
                     notice = String(localized: "Model downloaded. Install the speech engine, then select the model to use it.", bundle: .module.prismLocalized)
                     return
                 }
@@ -478,7 +502,7 @@ private struct LocalModelList: View {
                 next.baseURL = ""
                 next.model = model.name
                 next.modelPath = path
-                next.whisperPath = whisper
+                if model.engine == .whisper, let whisper = manager.whisperPath { next.whisperPath = whisper }
                 service.update(next)
                 if service.flush() { onChosen() }
             } catch {

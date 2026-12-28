@@ -30,7 +30,7 @@ BIN_DIR=$(swift build -c "$CONFIG" "${ARCH_FLAGS[@]}" --scratch-path "$SCRATCH" 
 
 APP="$OUTPUT/$APP_NAME.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers" "$APP/Contents/Frameworks"
 cp "$BIN_DIR/Prism" "$APP/Contents/MacOS/$EXECUTABLE"
 # Release builds drop local symbols, which are more than half of the binary.
 [[ "$CONFIG" == release ]] && strip -x "$APP/Contents/MacOS/$EXECUTABLE"
@@ -41,6 +41,13 @@ cp Resources/ko.lproj/InfoPlist.strings "$APP/Contents/Resources/ko.lproj/"
 for bundle in "$BIN_DIR"/Prism_*.bundle(N); do
   cp -R "$bundle" "$APP/Contents/Resources/"
 done
+
+# The bundled speech engine: a helper process and its library (see scripts/build-engine.sh).
+ENGINE="$SCRATCH/engine/app"
+SCRATCH="$SCRATCH" OUTPUT="$ENGINE" scripts/build-engine.sh
+cp "$ENGINE/prism-transcribe" "$APP/Contents/Helpers/"
+cp "$ENGINE/libCTranscribe.dylib" "$APP/Contents/Frameworks/"
+cp -R "$ENGINE/licenses" "$APP/Contents/Resources/Licenses"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

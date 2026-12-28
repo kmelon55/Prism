@@ -133,6 +133,20 @@ struct SettingsTests {
         #expect(throws: DictationError.self) { try defaults.preflight() }
     }
 
+    @Test func ggufModelsRunOnTheBundledEngineWithoutWhisper() throws {
+        #expect(LocalEngine(modelPath: "/m/cohere.gguf") == .builtIn)
+        #expect(LocalEngine(modelPath: "/m/COHERE.GGUF") == .builtIn)
+        #expect(LocalEngine(modelPath: "/m/ggml-large.bin") == .whisper)
+        var settings = DictationSettings()
+        settings.provider = .local
+        settings.whisperPath = ""
+        settings.modelPath = "/m/ggml-large.bin"
+        #expect(!settings.hasLocalModel, "Whisper models still need whisper.cpp")
+        settings.modelPath = "/m/cohere.gguf"
+        #expect(settings.hasLocalModel)
+        #expect(throws: DictationError.self) { try settings.preflight() }
+    }
+
     @Test func storeWritesAtomicallyAndReadsBack() throws {
         let folder = TemporaryDirectory()
         let store = DictationSettingsStore(url: folder.url.appending(path: DictationSettingsStore.fileName))

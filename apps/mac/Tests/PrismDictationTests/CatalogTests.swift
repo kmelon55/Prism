@@ -14,6 +14,23 @@ struct CatalogTests {
         #expect(models[0].pricing["input"] == "0.1")
     }
 
+    /// Row shapes from the public catalog on 2026-12-28.
+    @Test func streamingOnlyModelsAreNotOfferedForFiles() throws {
+        func row(_ id: String, tag: String = "", price: String = "") -> String {
+            #"{"id":"\#(id)","type":"transcription","supported_specifications":["v4"],"tags":[\#(tag)],"pricing":{\#(price)}}"#
+        }
+        let socket = #""websocket-transcription""#, price = #""input":"0","transcription_duration_cost_per_second":"0.000075""#
+        let body = "{\"data\":[" + [
+            row("deepgram/flux-general-multi", tag: socket), row("microsoft/mai-transcribe-2-streaming", tag: socket),
+            row("google/gemini-transcribe-live-1", tag: socket, price: price), row("openai/gpt-live-transcribe", tag: socket, price: price),
+            row("google/gemini-transcribe-1", price: price), row("openai/gpt-transcribe", tag: socket, price: price),
+        ].joined(separator: ",") + "]}"
+        let models = try SpeechModelCatalog.decode(provider: .vercel, body: Data(body.utf8))
+        #expect(models.count == 6)
+        #expect(models.filter(\.batchCompatible).map(\.id) == ["openai/gpt-transcribe", "google/gemini-transcribe-1"])
+        #expect(models.prefix(2).filter(\.batchCompatible).count == 2)
+    }
+
     @Test func membershipIsLiveAndAudioChatIsNotSpeechToText() throws {
         let data = Data(#"{"data":[{"id":"gpt-4o-audio"},{"id":"gpt-transcribe"},{"id":"gpt-4o-mini-transcribe-2025-12-15"},{"id":"gpt-4o-transcribe-diarize"},{"id":"gpt-4o-transcribe-unknown"}]}"#.utf8)
         let models = try SpeechModelCatalog.decode(provider: .openai, body: data)
@@ -29,7 +46,10 @@ struct CatalogTests {
         let rows = try SpeechModelCatalog.decode(provider: .vercel, body: Data(vercelCatalogFixture.utf8))
         #expect(rows.count == 9)
         #expect(rows.filter(\.batchCompatible).count == 7)
-        #expect(rows[0].id == "openai/gpt-4o-mini-transcribe")
+        #expect(rows[0].id == "google/gemini-3.5-transcribe")
+        // The provider shuts these down on 2027-02-26, so they stay selectable but come last.
+        #expect(Set(rows.suffix(3).map(\.id)) == ["openai/gpt-4o-mini-transcribe", "openai/gpt-4o-transcribe", "openai/whisper-1"])
+        #expect(rows.suffix(3).allSatisfy { $0.retiresAt == Date(timeIntervalSince1970: 1_803_600_000) })
         #expect(rows.contains { $0.id == "spacexai/grok-stt" && $0.batchCompatible })
     }
 
@@ -100,8 +120,12 @@ struct CatalogTests {
         for model in LocalModel.all {
             #expect(LocalModel.find(model.id)?.bytes == model.bytes)
             #expect(model.sha256.count == 64)
-            #expect(model.downloadURL.absoluteString.contains(LocalModel.revision))
+            #expect(model.downloadURL.absoluteString.contains("\(model.repository)/resolve/\(model.revision)/"))
+            #expect(model.revision.count == 40, "Downloads are pinned to a commit")
+            #expect(LocalEngine(modelPath: model.fileName) == model.engine)
         }
+        #expect(LocalModel.all.first == LocalModel.recommended)
+        #expect(LocalModel.all.filter(\.isRecommended).count == 1)
     }
 
     @Test func validatesBytesAndChecksumIndependently() throws {

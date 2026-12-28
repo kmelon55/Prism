@@ -43,7 +43,7 @@ struct DictationNotchView: View {
                 if !controller.busy || controller.phase == .recording {
                     Button {
                         dismiss()
-                        service.toggle(promptMode: false)
+                        service.toggle()
                     } label: {
                         Label(controller.phase == .recording ? String(localized: "Finish Dictation", bundle: .module.prismLocalized) : String(localized: "Start Dictation", bundle: .module.prismLocalized),
                               systemImage: controller.phase == .recording ? "stop.fill" : "mic.fill")

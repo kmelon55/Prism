@@ -22,6 +22,9 @@ struct EnhancementSection: View {
                     EnhancementCard(service: service, mode: mode)
                 }
             }
+            if settings.mode != .off, let error = service.processingError {
+                DictationNote(Text(verbatim: error), tone: .warning)
+            }
             if settings.mode != .off {
                 DictationNote(Text("Only dictated text is sent to the selected provider. One extra AI request per processed result.", bundle: .module.prismLocalized))
             }
@@ -195,7 +198,7 @@ struct TextModelPicker: View {
             PrismPillTabs(selection: Binding(get: { provider }, set: { provider = $0; commit() }),
                           options: TextProvider.allCases.map { ($0, $0 == .vercel ? "Vercel" : $0.title) }, expands: true)
             PrismSearchWell {
-                TextField(text: $model, prompt: Text(verbatim: provider == .openai ? "gpt-5-mini" : "openai/gpt-5-mini")) {
+                TextField(text: $model, prompt: Text(verbatim: provider == .openai ? "gpt-6-luna" : "openai/gpt-6-luna")) {
                     Text("Model ID", bundle: .module.prismLocalized)
                 }
                 .labelsHidden()

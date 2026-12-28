@@ -1,7 +1,7 @@
 # Prism for macOS (native)
 
 Prism's macOS app since 0.2.0: a pure Swift rewrite of the Tauri app of 0.1.x, whose source is kept on the
-[`legacy/tauri`](https://github.com/kmelon55/Prism/tree/legacy/tauri) branch. It is small (a 17 MB bundle instead of
+[`legacy/tauri`](https://github.com/kmelon55/Prism/tree/legacy/tauri) branch. It is small (about 36 MB, 15 MB of it the speech engine, instead of
 56 MB, well under 100 MB of memory instead of about 456 MB), opens windows instantly and looks native.
 macOS 14+, Apple Silicon and Intel.
 
@@ -12,7 +12,7 @@ macOS 14+, Apple Silicon and Intel.
 | `PrismCore` | Platform-independent search and ranking. No AppKit or SwiftUI. |
 | `PrismKit` | Contracts and shared services: `PaletteProvider`, `PaletteItem`, `FeatureContribution`, `SettingsPane`, `PrismContext`, `AppPaths`, `SQLiteDatabase`, `JSONFileStore`, `Keychain`, `PasteService`, `Permissions`, `AppIconCache`, `KeyHint`. |
 | `Prism` | The app shell: palette window, settings window, global hotkey, status item, HUD, snapshot renderer, `FeatureRegistry`. |
-| `PrismCalculator` | Arithmetic, units, currency, date/time and number formatting answers. |
+| `PrismCalculator` | Arithmetic, units, colors, currency, date/time and number formatting answers. |
 | `PrismClipboard` | Clipboard history: capture, storage, search, preview, paste. |
 | `PrismLibrary` | Quicklinks, snippets, notes, favorites, snippet expansion. |
 | `PrismFiles` | Filename search through Spotlight and indexed folders, file previews. |
@@ -61,7 +61,9 @@ feature appears in the app as soon as its `make` returns providers or panes.
 ## Conventions
 
 - **Swift 6 strict concurrency.** UI and providers are `@MainActor`; move slow work to a detached task.
-- **No third-party packages** unless agreed first. Use SQLite3, URLSession, FSEvents, Security, AppKit.
+- **No third-party packages** unless agreed first. Use SQLite3, URLSession, FSEvents, Security, AppKit. The one
+  bundled library is the transcribe.cpp speech engine, which runs in its own helper process
+  (`Support/transcribe-engine`, `scripts/build-engine.sh`); only packaged apps contain it.
 - **Data compatibility.** The release app keeps bundle ID `dev.prism.desktop` and the Tauri data folder
   `~/Library/Application Support/dev.prism.desktop`, so existing data must load unchanged: same SQLite file
   names, tables and columns, same JSON files and keys, same keychain services (`dev.prism.desktop.ai`,

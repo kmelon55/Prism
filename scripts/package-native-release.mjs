@@ -43,6 +43,12 @@ try {
   const links = execFileSync("find", [app, "-type", "l"], { encoding: "utf8" }).trim();
   if (links) throw new Error(`The app bundle contains symbolic links:\n${links}`);
 
+  // Nested code first. The helper has no hardened runtime: library validation rejects a library signed without an
+  // Apple team ID, and the helper only reads the audio and model files Prism passes to it.
+  const engine = join(app, "Contents/Helpers/prism-transcribe");
+  for (const file of [join(app, "Contents/Frameworks/libCTranscribe.dylib"), engine]) {
+    execFileSync("/usr/bin/codesign", ["--force", "--timestamp=none", "--sign", identity, file], { stdio: "inherit" });
+  }
   execFileSync("/usr/bin/codesign", ["--force", "--options", "runtime", "--timestamp=none",
     "--entitlements", "apps/mac/Resources/Prism.entitlements", "--sign", identity, app], { stdio: "inherit" });
   inspectSignature(app);
@@ -51,6 +57,9 @@ try {
   for (const key of ["com.apple.security.device.audio-input", "com.apple.security.automation.apple-events"]) {
     if (!entitlements.includes(key)) throw new Error(`The signed app is missing the ${key} entitlement.`);
   }
+
+  // The signed helper must still load its library from inside the bundle.
+  execFileSync(engine, ["--version"], { stdio: "inherit" });
 
   rmSync(output, { recursive: true, force: true });
   mkdirSync(output, { recursive: true });

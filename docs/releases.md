@@ -21,6 +21,11 @@ Packaging runs on the signing Mac, which holds the `Prism Local Signing` identit
 PRISM_INSTALLED_APP=/Applications/Prism.app node scripts/package-native-release.mjs
 ```
 
+The first build downloads the pinned speech engine (about 15 MB of it ships) and checks its SHA-256; see
+`apps/mac/scripts/build-engine.sh`. The engine library and helper are signed with the same identity before the app.
+The helper has no hardened runtime, because library validation rejects a library without an Apple team ID; the app
+itself keeps it. Packaging runs the signed helper once to prove that it loads.
+
 It builds a universal (Apple Silicon and Intel) release bundle, signs it with hardened runtime and
 `apps/mac/Resources/Prism.entitlements`, checks its designated requirement against the installed app, and writes
 the DMG, ZIP, updater archive (`Prism_<version>_universal.app.tar.gz`) and `SHA256SUMS.txt` to

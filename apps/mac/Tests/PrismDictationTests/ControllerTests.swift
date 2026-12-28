@@ -6,8 +6,8 @@ import Testing
 /// executables and delivery spies: no microphone, network, clipboard changes or external insertion.
 @MainActor
 struct ControllerTests {
-    private func start(_ controller: DictationController, _ settings: DictationSettings, promptMode: Bool = false) async throws {
-        controller.toggle(fallbackPID: 0, promptMode: promptMode)
+    private func start(_ controller: DictationController, _ settings: DictationSettings, purpose: DictationPurpose = .insert) async throws {
+        controller.toggle(fallbackPID: 0, purpose: purpose)
         controller.configure(DictationConfiguration(settings: settings), session: controller.generation)
         try await waitUntil { controller.phase == .recording }
     }
@@ -206,7 +206,7 @@ struct ControllerTests {
         settings.upgrade()
         if !test.refine { settings.enhancementMode = .off }
         if test.prompt, !settings.mode.includes(.prompt) { settings.enhancementMode = settings.mode.toggling(.prompt) }
-        try await start(controller, settings, promptMode: test.prompt)
+        try await start(controller, settings, purpose: test.prompt ? .prompt : .insert)
         controller.stop()
         try await waitUntil { !delivered.isEmpty || (test.cancel && controller.phase == .processing && calls.count > 0) }
         #expect(calls.count == ((test.refine || test.prompt) ? 1 : 0))
@@ -261,8 +261,8 @@ struct ControllerTests {
         settings.cleanupInstruction = "Custom instructions for cleanup"
         settings.promptInstruction = "Custom instructions for prompt"
         settings.upgrade()
-        try await start(controller, settings, promptMode: test.startPrompt)
-        controller.toggle(fallbackPID: 0, promptMode: test.finishPrompt)
+        try await start(controller, settings, purpose: test.startPrompt ? .prompt : .insert)
+        controller.toggle(fallbackPID: 0, purpose: test.finishPrompt ? .prompt : .insert)
         try await waitUntil { !delivered.isEmpty }
         #expect(delivered == [test.expected == nil ? "local fixture transcript" : "edited"])
         #expect(didPaste == test.finishPrompt, "The prompt shortcut pastes even when the default is copy")
@@ -284,10 +284,67 @@ struct ControllerTests {
                                              deliver: { text, _, _, _, _ in delivered.append(text); return .inserted })
         var settings = localSettings(whisperPath: executable.path)
         settings.enhancementMode = .cleanup
+        var reported: [String?] = []
+        controller.onProcessed = { reported.append($0) }
         try await start(controller, settings)
         controller.stop()
         try await waitUntil { !delivered.isEmpty }
         #expect(delivered == ["local fixture transcript"])
+        #expect(reported.count == 1 && reported.first??.isEmpty == false, "The app can say why the text was not refined")
+    }
+
+    @Test func spokenQuestionsGoToTheChatUnrefined() async throws {
+        let folder = TemporaryDirectory()
+        let executable = try folder.whisperFixture()
+        let recorder = FakeRecorder()
+        recorder.outputURL = try folder.file("audio.wav", contents: Data([1, 2, 3]))
+        var delivered = 0
+        var asked: [String] = []
+        let controller = DictationController(recorder: recorder, presentsOverlay: false, process: { _ in ProcessingResult(text: "never") },
+                                             deliver: { _, _, _, _, _ in delivered += 1; return .inserted })
+        controller.onAskAI = { asked.append($0) }
+        var settings = localSettings(whisperPath: executable.path)
+        settings.enhancementMode = .both
+        settings.cleanupModel = ProcessingSelection(provider: .vercel, model: "m", modelName: "M")
+        try await start(controller, settings, purpose: .askAI)
+        controller.toggle(fallbackPID: 0, purpose: .askAI)
+        try await waitUntil { !asked.isEmpty }
+        #expect(asked == ["local fixture transcript"] && delivered == 0)
+        #expect(controller.phase == .idle && !controller.overlayVisible && controller.processingMode == nil)
+
+        // The command also redirects a recording that started as ordinary dictation.
+        asked = []
+        recorder.outputURL = try folder.file("second.wav", contents: Data([1, 2, 3]))
+        try await start(controller, settings)
+        controller.toggle(fallbackPID: 0, purpose: .askAI)
+        try await waitUntil { !asked.isEmpty }
+        #expect(asked == ["local fixture transcript"] && delivered == 0)
+    }
+
+    @Test func partialTranscriptsAreDeliveredAndKeepTheirAudio() async throws {
+        let folder = TemporaryDirectory()
+        // Like the bundled engine: writes the text so far to `-of`, then exits with 4.
+        let engine = try folder.script("partial-engine", """
+        #!/bin/sh
+        while [ $# -gt 0 ]; do if [ "$1" = "-of" ]; then output="$2"; fi; shift; done
+        printf 'first part' > "$output.txt"
+        exit 4
+
+        """)
+        let recorder = FakeRecorder()
+        recorder.outputURL = try folder.file("audio.wav", contents: Data([1, 2, 3]))
+        let store = DictationRecoveryStore(directory: folder.url.appending(path: "recovery"))
+        var delivered: [String] = []
+        var notices = 0
+        let controller = DictationController(recorder: recorder, presentsOverlay: false, recovery: store,
+                                             deliver: { text, _, _, _, _ in delivered.append(text); return .inserted })
+        controller.onPartialTranscript = { notices += 1 }
+        try await start(controller, localSettings(whisperPath: engine.path))
+        controller.stop()
+        try await waitUntil { !delivered.isEmpty }
+        #expect(delivered == ["first part"] && notices == 1)
+        let entry = try #require(try FileManager.default.contentsOfDirectory(at: store.directory, includingPropertiesForKeys: nil).first)
+        #expect(FileManager.default.fileExists(atPath: entry.appending(path: "recording.wav").path))
     }
 
     @Test func stalePromptShortcutDoesNotStopWhenPromptIsOff() async throws {

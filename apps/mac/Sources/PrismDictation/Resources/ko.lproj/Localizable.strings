@@ -129,13 +129,10 @@
 "Download once to transcribe on this Mac. Local speech recognition needs no API key and does not upload audio." = "한 번 다운로드하면 이 Mac에서 음성을 인식해요. 로컬 음성인식에는 API 키가 필요 없고, 녹음 파일을 서버로 보내지 않아요.";
 "Cancel Download" = "다운로드 취소";
 "Check Again" = "다시 확인";
-"Existing Whisp models and custom whisper.cpp files are used in place, without changes." = "기존 Whisp 모델과 whisper.cpp 파일을 수정하지 않고 그대로 사용합니다.";
 "Local model file" = "로컬 모델 파일";
 "Use Local Model" = "로컬 모델 사용";
 "Advanced · use existing files" = "고급 설정 · 기존 파일 사용";
 "Choose File…" = "파일 선택…";
-"Speech engine ready" = "음성인식 엔진 준비됨";
-"Speech engine required" = "음성인식 엔진이 필요해요";
 "Install whisper.cpp with your existing Homebrew. This also installs its required dependencies." = "설치된 Homebrew로 whisper.cpp와 실행에 필요한 패키지를 설치해요.";
 "Install Homebrew or choose an existing whisper-cli in Advanced settings." = "Homebrew를 설치하거나 고급 설정에서 기존 whisper-cli 파일을 선택해 주세요.";
 "Installing speech engine…" = "음성인식 엔진을 설치하고 있어요…";
@@ -157,7 +154,6 @@
 "The provider API address is not valid. Choose OpenAI-compatible for other servers." = "제공자 API 주소가 올바르지 않습니다. 다른 서버는 호환 서버 제공자를 선택하세요.";
 "Enter an HTTPS URL or a local HTTP address. Do not put credentials or queries in the URL." = "HTTPS URL 또는 로컬 HTTP 주소를 입력하세요. 인증 정보와 쿼리는 URL에 넣지 마세요.";
 "Choose an executable whisper.cpp file." = "실행 가능한 whisper.cpp 파일을 선택하세요.";
-"Choose a local Whisper model file." = "로컬 Whisper 모델 파일을 선택하세요. Whisp 모델을 그대로 사용할 수 있습니다.";
 "Could not read dictation settings." = "받아쓰기 설정을 읽지 못했습니다.";
 "The dictation settings file is not valid." = "받아쓰기 설정 형식이 올바르지 않습니다.";
 "This provider is not supported." = "지원하지 않는 제공자입니다.";
@@ -238,6 +234,20 @@
 "Inserting…" = "입력 중…";
 
 "Speak naturally." = "편하게 말해보세요";
-"Local · whisper.cpp" = "로컬 · whisper.cpp";
 "Correct punctuation, spelling and spacing. Remove redundant repetitions and fillers. Preserve the speaker's meaning and tone without summarizing or adding information." = "문장부호, 맞춤법, 띄어쓰기를 고쳐주세요. 불필요한 반복과 군더더기를 없애되, 요약하거나 정보를 덧붙이지 않고 말한 사람의 의미와 말투를 유지해주세요.";
 "Rewrite as a clear prompt for another AI. Organize the stated goal, context, constraints and requested output. Do not add requirements or details that the speaker did not state. Do not answer the prompt." = "다른 AI에게 전달할 명확한 프롬프트로 다듬어주세요. 말한 목표, 맥락, 제약 조건, 원하는 결과물을 정리해주세요. 말하지 않은 요구사항이나 세부 내용을 추가하지 말고, 프롬프트에 답하지 마세요.";
+"Shuts down %@" = "%@ 종료";
+"This build of Prism has no built-in speech engine. Reinstall Prism or choose a Whisper model." = "이 Prism 빌드에는 내장 음성 엔진이 없습니다. Prism을 다시 설치하거나 Whisper 모델을 선택하세요.";
+"The fastest choice, and more accurate than Whisper Large v3 Turbo in Korean. Detects 14 languages." = "가장 빠르고, 한국어에서 Whisper Large v3 Turbo보다 정확합니다. 14개 언어를 자동으로 인식합니다.";
+"The most accurate local model for Korean. Slightly slower than Nano and needs more memory." = "한국어에서 가장 정확한 로컬 모델입니다. Nano보다 조금 느리고 메모리를 더 씁니다.";
+"Choose a speech model in Dictation settings." = "받아쓰기 설정에서 음성 모델을 선택하세요.";
+"Choose a local speech model file." = "로컬 음성 모델 파일을 선택하세요. Whisp 모델을 그대로 사용할 수 있습니다.";
+"On this Mac" = "이 Mac에서 처리";
+"Whisper models" = "Whisper 모델";
+"Recommended" = "추천";
+"whisper.cpp ready" = "whisper.cpp 준비됨";
+"Whisper models need whisper.cpp" = "Whisper 모델에는 whisper.cpp가 필요합니다";
+"Existing Whisp models, custom whisper.cpp files and transcribe.cpp GGUF models are used in place, without changes." = "기존 Whisp 모델, 직접 받은 whisper.cpp 파일, transcribe.cpp GGUF 모델을 변경하지 않고 그대로 사용합니다.";
+"Ask AI by Voice" = "음성으로 AI에게 질문";
+"Speak a question · Run again to open it in AI Chat" = "질문을 말하세요 · 다시 실행하면 AI 채팅에서 열립니다";
+"Only part of the speech was transcribed. The recording is in Dictation Recovery." = "말한 내용의 일부만 전사했습니다. 녹음은 받아쓰기 복구 폴더에 있습니다.";

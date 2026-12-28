@@ -19,6 +19,8 @@ final class DictationService {
     private(set) var accessibilityTrusted = AXIsProcessTrusted()
     private(set) var microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
     private(set) var keyRevision = 0
+    /// Why the last enhancement was skipped, shown in settings until one succeeds.
+    private(set) var processingError: String?
 
     let paths: AppPaths
     let controller: DictationController
@@ -55,10 +57,15 @@ final class DictationService {
         controller = DictationController(
             recovery: recovery, modifierShortcuts: monitor, ledger: ledger,
             process: { request in await Self.process(request, keys: keys, paths: paths, ledger: ledger) })
-        controller.resolve = { [weak self] promptMode in
+        controller.resolve = { [weak self] purpose in
             guard let self else { throw CancellationError() }
-            return try await self.configuration(promptMode: promptMode)
+            return try await self.configuration(for: purpose)
         }
+        controller.onPartialTranscript = { [weak self] in
+            self?.context?.showHUD(String(localized: "Only part of the speech was transcribed. The recording is in Dictation Recovery.", bundle: .module.prismLocalized))
+        }
+        controller.onAskAI = { text in DictationFeature.onAskAI?(text) }
+        controller.onProcessed = { [weak self] error in self?.reportProcessing(error) }
         monitor.onTrigger = { [weak self] modifier in self?.handleDoubleTap(modifier) }
         let loaded = shortcutsFile.load()
         dictationShortcut = loaded.dictation
@@ -125,20 +132,20 @@ final class DictationService {
         }
         // The prompt shortcut wins when both commands share a key; the Tauri app rejects duplicates anyway.
         if promptShortcut?.doubleModifier == modifier {
-            toggle(promptMode: true)
+            toggle(.prompt)
         } else if dictationShortcut?.doubleModifier == modifier {
-            toggle(promptMode: false)
+            toggle()
         }
     }
 
     // MARK: Sessions
 
     /// Starts or finishes a session. The frontmost app is the target; `fallbackPID` decides when Prism is frontmost.
-    func toggle(promptMode: Bool) {
+    func toggle(_ purpose: DictationPurpose = .insert) {
         let fallback = Self.fallbackPID(paletteVisible: context?.isPaletteVisible ?? false, prismActive: NSApp.isActive,
                                         previousPID: context?.previousApplication?.processIdentifier ?? 0,
                                         ownPID: ProcessInfo.processInfo.processIdentifier)
-        controller.toggle(fallbackPID: fallback, promptMode: promptMode)
+        controller.toggle(fallbackPID: fallback, purpose: purpose)
     }
 
     /// From the open launcher, the app that was active before it opened; from a shortcut while another Prism
@@ -148,9 +155,10 @@ final class DictationService {
         return prismActive ? ownPID : 0
     }
 
-    private func configuration(promptMode: Bool) async throws -> DictationConfiguration {
+    private func configuration(for purpose: DictationPurpose) async throws -> DictationConfiguration {
         let settings = try store.load()
         try settings.preflight()
+        let promptMode = purpose == .prompt
         if promptMode {
             guard settings.mode.includes(.prompt) else {
                 throw DictationError(String(localized: "Enable prompt structuring first.", bundle: .module.prismLocalized))
@@ -160,6 +168,13 @@ final class DictationService {
         let keys = keys
         let provider = settings.provider
         let apiKey = provider == .local ? "" : try await Task.detached(priority: .userInitiated) { try keys.key(for: provider) }.value
+        if purpose == .askAI {
+            // Nothing is inserted anywhere, so only the cancel and send keys apply.
+            var controls = RecordingControlSettings(settings: settings, primary: nil)
+            controls.copy.mode = .disabled
+            controls.paste.mode = .disabled
+            return DictationConfiguration(settings: settings, apiKey: apiKey, controls: controls)
+        }
         let primary = promptMode ? promptShortcut : dictationShortcut
         let additional = settings.mode.includes(.prompt) ? [dictationShortcut, promptShortcut] : []
         return DictationConfiguration(settings: settings, apiKey: apiKey,
@@ -189,6 +204,13 @@ final class DictationService {
         }
     }
 
+    /// Says once why text was not refined. The original is already delivered, so the same reason is not repeated
+    /// after every dictation; a success or a different reason is reported again.
+    private func reportProcessing(_ error: String?) {
+        defer { processingError = error }
+        if let error, error != processingError { context?.showHUD(error) }
+    }
+
     // MARK: Settings
 
     /// Applies an edit and saves it after `delay`. Invalid recording keys keep the last saved bindings.
@@ -215,7 +237,7 @@ final class DictationService {
     private func persist() -> Bool {
         var value = settings
         // Provider tabs can be browsed before a model is chosen; keep the last complete selection on disk.
-        let incomplete = value.provider == .local ? value.modelPath.isEmpty || value.whisperPath.isEmpty : value.model.isEmpty
+        let incomplete = value.provider == .local ? !value.hasLocalModel : value.model.isEmpty
         if incomplete, let saved = try? store.load() {
             value.provider = saved.provider
             value.model = saved.model
