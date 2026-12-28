@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftUI
 
 /// One language preference for the shell and every feature resource bundle.
@@ -42,10 +43,18 @@ public enum PrismLanguage: String, CaseIterable, Sendable {
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 
+    /// Resolved lproj bundles, kept alive so their string tables stay loaded. Palette rows look up hundreds of
+    /// strings per keystroke; without this each lookup searched the disk and reloaded the table.
+    private static let bundles = OSAllocatedUnfairLock<[String: Bundle]>(uncheckedState: [:])
+
     public static func bundle(_ bundle: Bundle, language: String) -> Bundle {
+        let key = language + ":" + bundle.bundlePath
+        if let cached = bundles.withLockUnchecked({ $0[key] }) { return cached }
         let path = bundle.path(forResource: language, ofType: "lproj")
             ?? bundle.path(forResource: "en", ofType: "lproj")
-        return path.flatMap(Bundle.init(path:)) ?? bundle
+        let resolved = path.flatMap(Bundle.init(path:)) ?? bundle
+        bundles.withLockUnchecked { $0[key] = resolved }
+        return resolved
     }
 }
 

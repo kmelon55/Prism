@@ -201,12 +201,13 @@ final class AIKeyStore: @unchecked Sendable {
         return .from(try session.load { try keychain.read(account: provider.account, allowPrompt: true) })
     }
 
-    /// The key for a deliberate feature request. Reuses authorization; never opens a dialog by itself.
-    func key(for provider: AIProvider) throws -> Data? {
+    /// The key for a deliberate feature request. Reuses authorization; with `allowPrompt`, a key macOS has not yet
+    /// approved for this build asks once in the system dialog instead of failing and sending the user to settings.
+    func key(for provider: AIProvider, allowPrompt: Bool = false) throws -> Data? {
         lock.lock(); defer { lock.unlock() }
         var session = sessions[provider] ?? KeySession()
         defer { sessions[provider] = session }
-        return try session.load { try keychain.read(account: provider.account, allowPrompt: false) }
+        return try session.load { try keychain.read(account: provider.account, allowPrompt: allowPrompt) }
     }
 
     /// Only a key already opened in this process. OpenAI catalog loading uses this so it can never prompt.

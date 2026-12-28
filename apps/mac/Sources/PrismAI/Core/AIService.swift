@@ -118,7 +118,8 @@ final class AIService: Sendable {
         if provider == .compatible {
             (endpoint, authorization) = try customTarget ?? compatibleTarget("chat/completions", allowPrompt: true)
         } else {
-            guard let key = try keys.key(for: provider) else { throw AIError(L("Add an API key first.")) }
+            // Only chat sends reach here, like the custom server above: an explicit action may ask macOS once.
+            guard let key = try keys.key(for: provider, allowPrompt: true) else { throw AIError(L("Add an API key first.")) }
             endpoint = URL(string: provider.endpoint)!
             authorization = "Bearer " + String(decoding: key, as: UTF8.self)
         }

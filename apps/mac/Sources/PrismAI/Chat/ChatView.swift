@@ -390,6 +390,52 @@ private struct SessionRow: View {
 
 // MARK: Conversation
 
+/// `.ai-header`: title and model over a faint surface, with rename, pin, export and delete. Its own view because the
+/// title follows the draft while typing.
+private struct ConversationHeader: View {
+    let model: ChatModel
+    @Binding var renaming: ChatSession?
+    let onExport: (ChatSession?) -> Void
+
+    private var subtitle: String {
+        let label = model.current.modelLabel.isEmpty ? L("Choose a model") : model.current.modelLabel
+        return "\(label) · \(model.current.provider.name)"
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: model.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(PrismTheme.text)
+                    .lineLimit(1)
+                Text(verbatim: subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(PrismTheme.textMuted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            ChatIconButton(systemImage: "pencil", size: 14, label: L("Rename"), tint: PrismTheme.text) { renaming = model.current }
+                .disabled(model.busy || model.switching)
+            ChatIconButton(systemImage: "pin", label: model.current.pinned ? L("Unpin") : L("Pin"), pressed: model.current.pinned, tint: PrismTheme.text) {
+                model.setPinned(!model.current.pinned)
+            }
+            .disabled(model.busy || model.switching || !model.hasSavedSession)
+            ChatIconButton(systemImage: "arrow.down.to.line", label: L("Export Markdown"), tint: PrismTheme.text) { onExport(nil) }
+                .disabled(model.busy)
+            ChatIconButton(systemImage: "trash", size: 13.5, label: L("Delete conversation"), tint: PrismTheme.text) { model.confirmDelete() }
+                .help(model.busy ? L("Stop this reply before deleting the conversation.") : L("Delete conversation"))
+                .disabled(model.busy || model.switching || model.hasNothingToDelete)
+        }
+        .padding(.leading, 26)
+        .padding(.trailing, 25)
+        .padding(.vertical, 12)
+        .frame(minHeight: 66)
+        .background(PrismTheme.surface)
+        .overlay(alignment: .bottom) { Rectangle().fill(PrismTheme.line).frame(height: 1) }
+    }
+}
+
 private struct ConversationView: View {
     @Bindable var model: ChatModel
     @Binding var renaming: ChatSession?
@@ -397,7 +443,6 @@ private struct ConversationView: View {
     let onExport: (ChatSession?) -> Void
     let chooseFolder: @MainActor () -> URL?
 
-    @ViewState private var composerHeight: CGFloat = ComposerTextView.minHeight
     @ViewState private var following = true
     @ViewState private var showingModelPicker = false
 
@@ -405,7 +450,7 @@ private struct ConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            ConversationHeader(model: model, renaming: $renaming, onExport: onExport)
             if let target = renaming {
                 RenameRow(title: target.title, saving: model.switching, cancel: { renaming = nil }) { title in
                     if await model.rename(title, for: target.id) { renaming = nil }
@@ -429,51 +474,6 @@ private struct ConversationView: View {
         }
         .animation(.easeOut(duration: 0.15), value: model.notice)
         .onAppear { model.load() }
-    }
-
-    // MARK: Header
-
-    private var title: String {
-        model.hasSavedSession || !model.current.messages.isEmpty || !model.current.draft.isEmpty ? model.current.displayTitle : L("New conversation")
-    }
-
-    private var subtitle: String {
-        let label = model.current.modelLabel.isEmpty ? L("Choose a model") : model.current.modelLabel
-        return "\(label) · \(model.current.provider.name)"
-    }
-
-    /// `.ai-header`: title and model over a faint surface, with rename, pin, export and delete.
-    private var header: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(verbatim: title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(PrismTheme.text)
-                    .lineLimit(1)
-                Text(verbatim: subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(PrismTheme.textMuted)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            ChatIconButton(systemImage: "pencil", size: 14, label: L("Rename"), tint: PrismTheme.text) { renaming = model.current }
-                .disabled(model.busy || model.switching)
-            ChatIconButton(systemImage: "pin", label: model.current.pinned ? L("Unpin") : L("Pin"), pressed: model.current.pinned, tint: PrismTheme.text) {
-                model.setPinned(!model.current.pinned)
-            }
-            .disabled(model.busy || model.switching || !model.hasSavedSession)
-            ChatIconButton(systemImage: "arrow.down.to.line", label: L("Export Markdown"), tint: PrismTheme.text) { onExport(nil) }
-                .disabled(model.busy)
-            ChatIconButton(systemImage: "trash", size: 13.5, label: L("Delete conversation"), tint: PrismTheme.text) { model.confirmDelete() }
-                .help(model.busy ? L("Stop this reply before deleting the conversation.") : L("Delete conversation"))
-                .disabled(model.busy || model.switching || (!model.hasSavedSession && model.current.isEmpty))
-        }
-        .padding(.leading, 26)
-        .padding(.trailing, 25)
-        .padding(.vertical, 12)
-        .frame(minHeight: 66)
-        .background(PrismTheme.surface)
-        .overlay(alignment: .bottom) { Rectangle().fill(PrismTheme.line).frame(height: 1) }
     }
 
     // MARK: Messages
@@ -603,17 +603,7 @@ private struct ConversationView: View {
                     .disabled(model.capturing || model.switching)
                     .padding(.bottom, 10)
             }
-            ComposerTextView(
-                text: Binding(get: { model.busy ? "" : model.current.draft }, set: { model.updateDraft($0) }),
-                height: $composerHeight,
-                placeholder: L("Ask a question…"),
-                isEnabled: !model.busy && !model.capturing && model.historyReady && !model.switching && model.deleteTarget == nil,
-                focusToken: model.focusToken,
-                onSubmit: { model.send() },
-                onEscape: onEscape,
-                onPasteImage: { model.attachImage(data: $0) }
-            )
-            .frame(height: composerHeight)
+            DraftField(model: model, onEscape: onEscape)
             HStack(spacing: 10) {
                 HStack(spacing: 6) {
                     modelChip
@@ -630,7 +620,7 @@ private struct ConversationView: View {
                     .disabled(model.busy)
                 }
                 Spacer(minLength: 0)
-                sendButton
+                SendControl(model: model)
             }
             .padding(.top, 10)
         }
@@ -680,10 +670,34 @@ private struct ConversationView: View {
                             onDismiss: { showingModelPicker = false })
         }
     }
+}
 
-    /// `.ai-send`: "Send ↑", or "■ Stop" while a reply streams.
-    @ViewBuilder
-    private var sendButton: some View {
+/// The composer's text. Typing redraws this and the Send button, not the conversation around them.
+private struct DraftField: View {
+    let model: ChatModel
+    let onEscape: () -> Void
+    @ViewState private var height: CGFloat = ComposerTextView.minHeight
+
+    var body: some View {
+        ComposerTextView(
+            text: Binding(get: { model.busy ? "" : model.draft }, set: { model.updateDraft($0) }),
+            height: $height,
+            placeholder: L("Ask a question…"),
+            isEnabled: !model.busy && !model.capturing && model.historyReady && !model.switching && model.deleteTarget == nil,
+            focusToken: model.focusToken,
+            onSubmit: { model.send() },
+            onEscape: onEscape,
+            onPasteImage: { model.attachImage(data: $0) }
+        )
+        .frame(height: height)
+    }
+}
+
+/// `.ai-send`: "Send ↑", or "■ Stop" while a reply streams.
+private struct SendControl: View {
+    let model: ChatModel
+
+    var body: some View {
         if model.busy {
             Button { model.cancel() } label: {
                 HStack(spacing: 9) {
@@ -696,7 +710,7 @@ private struct ConversationView: View {
                 .frame(minHeight: 34)
             }
             .buttonStyle(ChatButtonStyle(fill: PrismTheme.surfaceStrong, stroke: PrismTheme.lineStrong, radius: 10))
-            .disabled(request.pending.isEmpty || request.cancelled)
+            .disabled(model.activeRequest.pending.isEmpty || model.activeRequest.cancelled)
             .help(L("Stop the reply"))
             .accessibilityLabel(L("Stop response"))
         } else {

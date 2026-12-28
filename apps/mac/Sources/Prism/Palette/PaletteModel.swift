@@ -56,6 +56,7 @@ final class PaletteModel {
     @ObservationIgnored private var published: [String: [PaletteItem]] = [:]
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var rerankScheduled = false
     /// Selection follows the best row until the user moves it, as in the Tauri app. A slower provider's
     /// better answer then takes the top without stealing a row the user chose.
     @ObservationIgnored private var userMovedSelection = false
@@ -112,7 +113,7 @@ final class PaletteModel {
                 guard generation == self.generation, !Task.isCancelled else { return }
                 published[id] = items
                 tasks[id] = nil
-                rerank(keepingSelection: true)
+                scheduleRerank()
             }
         }
     }
@@ -128,6 +129,17 @@ final class PaletteModel {
             guard generation == self.generation, !Task.isCancelled else { return }
             published[providerID] = items
             tasks[providerID] = nil
+            scheduleRerank()
+        }
+    }
+
+    /// Ranks once for every provider that finishes in the same main-actor turn. Most answer immediately, and ranking
+    /// (and re-rendering) the whole list after each one made every keystroke pay for it about twenty times.
+    private func scheduleRerank() {
+        guard !rerankScheduled else { return }
+        rerankScheduled = true
+        Task {
+            rerankScheduled = false
             rerank(keepingSelection: true)
         }
     }
@@ -196,10 +208,16 @@ final class PaletteModel {
         var item = item
         item.candidate.favoriteOrder = favoriteOrder?(item.id)
         item.candidate.rankingBoost = max(item.candidate.rankingBoost, usageBoost(item.id))
-        if !item.actions.isEmpty, !item.actions.contains(where: { $0.id == "toggle-favorite" }),
-           let action = favoriteAction?(item) {
-            item.actions.append(action)
-        }
+        return item
+    }
+
+    /// Adds the favorite action when an item's actions are listed or matched to a shortcut. Building it for every row
+    /// on every ranking was a large part of the cost of a keystroke.
+    private func addingFavoriteAction(_ item: PaletteItem) -> PaletteItem {
+        guard item.candidate.matchedQuery == nil, !item.actions.isEmpty,
+              !item.actions.contains(where: { $0.id == "toggle-favorite" }), let action = favoriteAction?(item) else { return item }
+        var item = item
+        item.actions.append(action)
         return item
     }
 
@@ -277,7 +295,7 @@ final class PaletteModel {
     /// Outside the action panel ⌘, stays with Settings, as in the Tauri app, even when an item binds it.
     func performShortcut(key: KeyEquivalent, modifiers: EventModifiers) -> Bool {
         if actionPanelItem == nil, key == ",", modifiers == .command { return false }
-        guard let item = actionPanelItem ?? selectedItem else { return false }
+        guard let item = actionPanelItem ?? selectedItem.map(addingFavoriteAction) else { return false }
         guard let action = item.actions.first(where: { $0.shortcut?.key == key && $0.shortcut?.modifiers == modifiers }) else { return false }
         closeActionPanel()
         perform(action)
@@ -333,7 +351,7 @@ final class PaletteModel {
         } else if let item = selectedItem, !item.actions.isEmpty {
             actionSelection = 0
             actionQuery = ""
-            actionPanelItem = item
+            actionPanelItem = addingFavoriteAction(item)
         }
     }
 

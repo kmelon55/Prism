@@ -200,6 +200,9 @@ final class PaletteController: NSObject, NSWindowDelegate {
         background.setBlurRadius(Glass.blur)
         let hosting = FirstClickHostingView(rootView: PrismLocalizedContent { [model, weak self] in PaletteView(model: model) { self?.onOpenSettings?() } })
         hosting.translatesAutoresizingMaskIntoConstraints = false
+        // The controller owns the panel size (compact or expanded). Letting SwiftUI publish its minimum size would
+        // let wrapping text, such as a chat error, push the panel taller than the screen.
+        hosting.sizingOptions = []
         background.contentView.addSubview(hosting)
         NSLayoutConstraint.activate([
             hosting.leadingAnchor.constraint(equalTo: background.contentView.leadingAnchor),

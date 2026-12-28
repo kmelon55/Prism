@@ -136,11 +136,14 @@ final class ChatWindowController: NSObject, NSWindowDelegate {
         let root = ChatRootView(model: model, onClose: { [weak self] in self?.close() },
                                 onExport: { [weak self] session in self?.export(session) },
                                 chooseFolder: { Self.chooseFolder() })
-        window.contentViewController = NSHostingController(rootView: PrismLocalizedContent { [weak window] in
+        let hosting = NSHostingController(rootView: PrismLocalizedContent { [weak window] in
             root.onReceive(NotificationCenter.default.publisher(for: PrismLanguage.didChange)) { [weak window] _ in
                 window?.title = L("AI Chat")
             }
         })
+        // The window keeps its own size and `minSize`; wrapping error text must not resize it.
+        hosting.sizingOptions = []
+        window.contentViewController = hosting
         if !window.setFrameUsingName(Self.autosaveName) {
             window.setFrame(Self.initialFrame(on: NSScreen.main?.visibleFrame), display: false)
         }

@@ -139,8 +139,7 @@ struct PrismReflections: View {
                 ], startPoint: .top, endPoint: .bottom))
                 .opacity(0.65)
                 shape.strokeBorder(Color.white.opacity(Double(0x12) / 255), lineWidth: 1.05)
-                shape.strokeBorder(AngularGradient(stops: Self.spectrum, center: .center,
-                                                   angle: .degrees(light.angle - 45 - 90)), lineWidth: 1.05)
+                SpectrumEdge(cornerRadius: cornerRadius, angle: light.angle - 45 - 90)
             }
         }
         .allowsHitTesting(false)
@@ -148,6 +147,7 @@ struct PrismReflections: View {
         .onDisappear { light.detach() }
     }
 
+    /// Clockwise from the start angle.
     /// `--reflection-edge` .2 and `--reflection-highlight` .4, the Tauri defaults.
     static let spectrum: [Gradient.Stop] = {
         let band = 0.22 + 0.2 * 0.2
@@ -167,6 +167,82 @@ struct PrismReflections: View {
             .init(color: .clear, location: 0.69), .init(color: .clear, location: 1),
         ]
     }()
+}
+
+/// The rotating spectrum along the shell's edge. SwiftUI draws an `AngularGradient` stroke on the CPU, repainting the
+/// whole window-sized bitmap for every step of the light, which kept the main thread half busy while the palette opened
+/// and the user was already typing. Here the gradient and its edge mask are layers, so a step only turns a layer.
+private struct SpectrumEdge: NSViewRepresentable {
+    let cornerRadius: CGFloat
+    /// Degrees clockwise from 3 o'clock, as `AngularGradient` measures them.
+    let angle: Double
+
+    func makeNSView(context: Context) -> SpectrumEdgeView { SpectrumEdgeView() }
+
+    func updateNSView(_ view: SpectrumEdgeView, context: Context) {
+        view.cornerRadius = cornerRadius
+        view.angle = angle
+    }
+}
+
+private final class SpectrumEdgeView: NSView {
+    static let lineWidth: CGFloat = 1.05
+
+    var cornerRadius: CGFloat = 0 { didSet { if cornerRadius != oldValue { needsLayout = true } } }
+    var angle: Double = 0 { didSet { if angle != oldValue { turn() } } }
+
+    private let gradient = CAGradientLayer()
+    private let edge = CAShapeLayer()
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        gradient.type = .conic
+        gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
+        gradient.endPoint = CGPoint(x: 1, y: 0.5)
+        gradient.colors = PrismReflections.spectrum.map { NSColor($0.color).cgColor }
+        gradient.locations = PrismReflections.spectrum.map { $0.location as NSNumber }
+        edge.fillColor = nil
+        edge.strokeColor = .white
+        edge.lineWidth = Self.lineWidth
+        layer?.addSublayer(gradient)
+        layer?.mask = edge
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    // The gradient runs clockwise only in a y-down layer.
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        withoutAnimation {
+            // A square large enough to cover the edge at every rotation; a stretched one would skew the angles.
+            let side = hypot(bounds.width, bounds.height)
+            gradient.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+            gradient.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            edge.frame = bounds
+            edge.path = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .inset(by: Self.lineWidth / 2).path(in: bounds).cgPath
+        }
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        withoutAnimation { edge.contentsScale = window?.backingScaleFactor ?? 2 }
+    }
+
+    private func turn() {
+        withoutAnimation { gradient.setAffineTransform(CGAffineTransform(rotationAngle: angle * .pi / 180)) }
+    }
+
+    private func withoutAnimation(_ change: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        change()
+        CATransaction.commit()
+    }
 }
 
 // MARK: Prism highlights

@@ -39,7 +39,24 @@ final class HistoryQueue: @unchecked Sendable {
 final class ChatModel {
     // Conversations
     private(set) var sessions: [ChatSession] = []
-    private(set) var current: ChatSession
+    private(set) var current: ChatSession {
+        get {
+            access(keyPath: \.current)
+            return conversation
+        }
+        set {
+            withMutation(keyPath: \.current) {
+                withMutation(keyPath: \.draft) { conversation = newValue }
+            }
+        }
+    }
+    /// The open conversation's draft. Typing notifies only readers of `draft`: every view reads something from
+    /// `current`, so publishing drafts through it rebuilt the sidebar and the whole transcript on each keystroke.
+    var draft: String {
+        access(keyPath: \.draft)
+        return conversation.draft
+    }
+    @ObservationIgnored private var conversation: ChatSession
     var filter = ""
     private(set) var historyReady = false
     private(set) var historyErrors: [String: String] = [:]
@@ -78,7 +95,7 @@ final class ChatModel {
     init(service: AIService, store: ChatHistoryStore?) {
         self.service = service
         self.store = store
-        current = ChatSession(selection: .empty)
+        conversation = ChatSession(selection: .empty)
         observers.append(NotificationCenter.default.addObserver(forName: .prismAISettingsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshConfiguration() }
         })
@@ -91,6 +108,11 @@ final class ChatModel {
     var activeCount: Int { requests.values.filter(\.isRunning).count }
     var historyError: String? { historyErrors[current.id] ?? historyErrors["load"] }
     var hasSavedSession: Bool { sessions.contains { $0.id == current.id } }
+    /// The header title; an untitled conversation shows its draft.
+    var title: String {
+        hasSavedSession || !current.messages.isEmpty || !draft.isEmpty ? current.displayTitle : L("New conversation")
+    }
+    var hasNothingToDelete: Bool { !hasSavedSession && draft.isEmpty && current.isEmpty }
     var filteredSessions: [ChatSession] { sessions.filter { $0.matches(filter) } }
 
     var currentModel: AIModel? {
@@ -107,7 +129,7 @@ final class ChatModel {
 
     var canSend: Bool {
         !busy && readyToSend && !filesBusy && activeCount < AIRequestRegistry.limit
-            && !current.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func isRunning(_ id: String) -> Bool { requests[id]?.isRunning == true }
@@ -211,9 +233,11 @@ final class ChatModel {
     // MARK: Editing
 
     func updateDraft(_ text: String) {
-        guard current.draft != text else { return }
-        current.draft = text
-        current.updatedAt = UsageLedger.now
+        guard conversation.draft != text else { return }
+        withMutation(keyPath: \.draft) {
+            conversation.draft = text
+            conversation.updatedAt = UsageLedger.now
+        }
         scheduleAutosave()
     }
 
