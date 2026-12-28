@@ -172,4 +172,29 @@ final class FakeContext: PrismContext {
         await notes.delete()
         #expect(services.model.entries.isEmpty)
     }
+
+    @Test func dailyNoteIsReusedAndOnlyStoredOnceWritten() async throws {
+        let (services, _) = try makeServices()
+        let notes = NotesModel(library: services.model)
+        let day = Date(timeIntervalSince1970: 1_798_400_000)
+        let title = LibraryTemplate.localDateTime(day).date
+        await notes.openDaily(date: day)
+        #expect(notes.document?.value == "# \(title)\n\n" && notes.opensAtEnd)
+        let id = notes.document?.id
+        await notes.openDaily(date: day)
+        #expect(notes.document?.id == id, "Running it again keeps the open note")
+        notes.refreshAfterTransfer([])
+        #expect(notes.document?.id == id, "A sync must not close a note that was never stored")
+        #expect(await notes.settle())
+        #expect(services.model.entries.isEmpty, "Looking at today's note stores nothing")
+        notes.documentText += "Ship it"
+        #expect(await notes.settle())
+        #expect(services.model.entries.map(\.title) == [title])
+        await notes.select(nil)
+        #expect(!notes.opensAtEnd)
+        await notes.openDaily(date: day)
+        #expect(notes.document?.id == id && notes.opensAtEnd)
+        await notes.openDaily(date: day.addingTimeInterval(86_400))
+        #expect(notes.document?.id != id && services.model.entries.count == 1)
+    }
 }

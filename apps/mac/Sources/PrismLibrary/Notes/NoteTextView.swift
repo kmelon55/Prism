@@ -10,6 +10,7 @@ struct NoteTextView: NSViewRepresentable {
     var documentID: String
     var isEditable: Bool
     var focusToken: Int
+    var opensAtEnd = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -81,9 +82,10 @@ struct NoteTextView: NSViewRepresentable {
             textView.string = text
             NoteStyle.apply(to: textView)
             if isNewDocument {
-                textView.setSelectedRange(NSRange(location: 0, length: 0))
+                let atEnd = parent.opensAtEnd
+                textView.setSelectedRange(NSRange(location: atEnd ? (text as NSString).length : 0, length: 0))
                 textView.undoManager?.removeAllActions()
-                textView.scroll(.zero)
+                if atEnd { textView.scrollRangeToVisible(textView.selectedRange()) } else { textView.scroll(.zero) }
             } else {
                 textView.selectedRanges = selection.filter { NSMaxRange($0.rangeValue) <= (text as NSString).length }
             }

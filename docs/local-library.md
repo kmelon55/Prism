@@ -5,7 +5,8 @@ Links and snippets use the compact library editor; closing an unsaved editor ask
 discard or keep editing. A failed save preserves the input.
 
 Notes open a dedicated two-pane workspace: a searchable list and one borderless Markdown document.
-**New note / 새 노트** opens a blank document directly. The first nonempty line supplies the list title
+**New note / 새 노트** opens a blank document directly. **Today’s Note / 오늘의 노트** (`prism:daily-note`) opens the note
+titled with the local date (`2026-12-28`), or starts one, with the cursor at the end; it is stored once something is written. The first nonempty line supplies the list title
 (with Markdown heading markers removed). There is no separate title field. The eye button previews
 headings, lists, task lists, tables and code blocks; returning to editing preserves the exact source.
 Legacy separate titles are retained as a Markdown heading when the note is edited.

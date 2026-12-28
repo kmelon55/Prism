@@ -169,3 +169,5 @@
 "An item with a different type has the same ID." = "다른 종류의 항목과 ID가 충돌해요.";
 "Notes are being saved. Sync again after saving finishes." = "메모를 저장 중이에요. 저장이 끝나면 다시 동기화해요.";
 "Sync again after the library finishes saving." = "라이브러리 저장이 끝나면 다시 동기화해요.";
+"Today’s Note" = "오늘의 노트";
+"Open or start the note for today" = "오늘 날짜의 노트를 열거나 새로 시작하세요";

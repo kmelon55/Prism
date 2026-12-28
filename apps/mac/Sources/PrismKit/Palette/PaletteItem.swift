@@ -51,12 +51,15 @@ public struct PaletteAnswer: Equatable {
     public var inputDetail: String
     public var output: String
     public var outputDetail: String
+    /// A color shown between the two values instead of the arrow.
+    public var swatch: Color?
 
-    public init(input: String, inputDetail: String = "", output: String, outputDetail: String = "") {
+    public init(input: String, inputDetail: String = "", output: String, outputDetail: String = "", swatch: Color? = nil) {
         self.input = input
         self.inputDetail = inputDetail
         self.output = output
         self.outputDetail = outputDetail
+        self.swatch = swatch
     }
 }
 

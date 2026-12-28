@@ -8,6 +8,7 @@ public enum LibraryCommandID {
     public static let library = "prism:library"
     public static let notes = "prism:notes"
     public static let newNote = "prism:new-note"
+    public static let dailyNote = "prism:daily-note"
     public static let links = "prism:links"
     public static let snippets = "prism:snippets"
 }
@@ -51,11 +52,11 @@ final class LibraryProvider: PaletteProvider {
 
     private func commandItems() -> [PaletteItem] {
         let section = L10n.tr("Productivity")
-        func command(_ id: String, title: String, subtitle: String, keywords: [String], symbol: String,
+        func command(_ id: String, title: String, subtitle: String, keywords: [String], aliases: [String] = [], symbol: String,
                      actionTitle: String, run: @escaping @MainActor () async -> PaletteActionOutcome) -> PaletteItem {
             PaletteItem(
                 candidate: SearchCandidate(id: id, title: title, subtitle: subtitle, section: section, keywords: keywords,
-                                           favoriteOrder: model.favoriteOrder(of: id)),
+                                           searchAliases: aliases, favoriteOrder: model.favoriteOrder(of: id)),
                 icon: .symbol(symbol, tint: .orange),
                 accessory: L10n.tr("Command"),
                 actions: [
@@ -73,6 +74,12 @@ final class LibraryProvider: PaletteProvider {
             command(LibraryCommandID.newNote, title: L10n.tr("New Note"), subtitle: L10n.tr("Capture a thought"),
                     keywords: ["new note", "write", "메모 작성", "새 노트"], symbol: "square.and.pencil", actionTitle: L10n.tr("New Note")) { [services] in
                 services.notes.showNewNote()
+                return .dismiss
+            },
+            command(LibraryCommandID.dailyNote, title: L10n.tr("Today’s Note"), subtitle: L10n.tr("Open or start the note for today"),
+                    keywords: ["daily note", "today", "journal", "diary", "todays note", "오늘", "일일 노트", "일기", "데일리"],
+                    aliases: ["Today’s Note", "오늘의 노트"], symbol: "calendar", actionTitle: L10n.tr("Open")) { [services] in
+                services.notes.showDailyNote()
                 return .dismiss
             },
             command(LibraryCommandID.links, title: L10n.tr("Quicklinks"), subtitle: L10n.tr("Saved websites and file destinations"),

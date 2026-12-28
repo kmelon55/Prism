@@ -16,6 +16,8 @@ final class NotesModel {
     var isPreviewing = false
     var isConfirmingDelete = false
     private(set) var focusToken = 0
+    /// Whether the cursor starts after the document's text, for continuing a daily note.
+    private(set) var opensAtEnd = false
     @ObservationIgnored private var autosave: NoteAutosave?
     @ObservationIgnored let library: LibraryModel
 
@@ -67,13 +69,27 @@ final class NotesModel {
     }
 
     /// Waits for the latest write before switching. A failed write keeps the current note open.
-    func select(_ entry: LibraryEntry?) async {
+    /// `atEnd` puts the cursor after the text instead of before it.
+    func select(_ entry: LibraryEntry?, atEnd: Bool = false) async {
         guard !isBusy, entry == nil || entry?.id != document?.id else { return }
         isBusy = true
         defer { isBusy = false }
         guard await settle() else { return }
         start(entry)
+        opensAtEnd = atEnd
         if entry == nil { query = "" }
+    }
+
+    /// Opens the note titled with the local date (`2026-12-28`), or starts one. Like any new note it is only
+    /// stored once something is written, so looking at it leaves nothing behind.
+    func openDaily(date: Date = Date()) async {
+        await library.loadIfNeeded()
+        let title = LibraryTemplate.localDateTime(date).date
+        if let existing = library.entries(of: [.note]).first(where: { $0.title == title }) {
+            await select(existing, atEnd: true)
+        } else if document.map({ NoteMarkdown.title($0.value) }) != title {
+            await select(LibraryEntry(kind: .note, title: "", value: "# \(title)\n\n"), atEnd: true)
+        }
     }
 
     private func start(_ entry: LibraryEntry?) {
@@ -82,6 +98,7 @@ final class NotesModel {
         status = .idle
         isPreviewing = false
         isConfirmingDelete = false
+        opensAtEnd = false
         let fallback = L10n.tr("New Note")
         autosave = NoteAutosave(initial: next, persist: { [library] note in
             try await library.save(NoteMarkdown.forStorage(note, fallbackTitle: fallback))
@@ -101,7 +118,8 @@ final class NotesModel {
         guard let document, !(autosave?.hasUnsavedChanges ?? false) else { return }
         if let updated = entries.first(where: { $0.id == document.id }) {
             if NoteMarkdown.forEditing(updated) != document { start(updated) }
-        } else if !document.value.isEmpty { self.document = nil; autosave = nil; status = .idle }
+        // Removed on another device. A note that was never stored, such as an untouched daily note, stays open.
+        } else if isPersisted { self.document = nil; autosave = nil; status = .idle }
     }
 
     func settle() async -> Bool {
@@ -157,6 +175,10 @@ final class NotesPresenter {
             await model.library.loadIfNeeded()
             await model.select(nil)
         }
+    }
+
+    func showDailyNote() {
+        present { model in await model.openDaily() }
     }
 
     /// The workspace as a palette screen, for actions that return `.push`.
@@ -265,7 +287,7 @@ struct NotesView: View {
                             .onTapGesture(count: 2) { model.isPreviewing = false }
                     } else {
                         NoteTextView(text: $model.documentText, documentID: model.document?.id ?? "",
-                                     isEditable: !model.isBusy && !model.isConfirmingDelete, focusToken: model.focusToken)
+                                     isEditable: !model.isBusy && !model.isConfirmingDelete, focusToken: model.focusToken, opensAtEnd: model.opensAtEnd)
                             .overlay(alignment: .topLeading) {
                                 if model.documentText.isEmpty {
                                     Text("Start writing…", bundle: .module.prismLocalized)

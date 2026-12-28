@@ -4,7 +4,7 @@ import Foundation
 /// recognition and formatting can be tested without AppKit.
 struct InstantAnswer: Equatable, Sendable {
     enum Kind: Sendable {
-        case calculation, unit, currency, date, timeZone
+        case calculation, unit, currency, date, timeZone, color
         /// A recognized request that cannot be answered; shown without actions.
         case failure
     }
@@ -35,6 +35,8 @@ struct InstantAnswer: Equatable, Sendable {
     var inputDetail = ""
     var output = ""
     var outputDetail = ""
+    /// The color itself, drawn on its card.
+    var color: ColorConversion?
 
     func presented(_ presentation: Presentation, input: String = "", inputDetail: String = "",
                    output: String, outputDetail: String = "") -> InstantAnswer {
@@ -111,6 +113,27 @@ enum InstantAnswers {
             copyValue: reading, equation: "\(value) = \(reading)",
             copiedMessage: localized("Copied."), matchedQuery: query)
             .presented(.cell, output: reading, outputDetail: localized("Korean reading"))
+    }
+
+    // MARK: Colors
+
+    /// The color in the format most likely wanted next as a card, then the other formats as cells.
+    static func color(_ query: String) -> [InstantAnswer] {
+        guard let color = ColorConversion.parse(query) else { return [] }
+        let input = query.jsTrimmed
+        let primary: ColorConversion.Format = color.source == .hex ? .rgb : .hex
+        let others = ColorConversion.Format.allCases.filter { $0 != primary && $0 != color.source }
+        return ([primary] + others).map { format in
+            let output = color.text(format)
+            var answer = InstantAnswer(
+                id: "color:\(format.label.lowercased())", kind: .color, section: localized("Color"),
+                title: output, subtitle: input, accessory: format.label, copyValue: output, equation: "\(input) = \(output)",
+                copiedMessage: localized("Color value copied"), matchedQuery: input)
+            answer.color = color
+            return format == primary
+                ? answer.presented(.card, input: input, inputDetail: color.source.label, output: output, outputDetail: format.label)
+                : answer.presented(.cell, output: output, outputDetail: format.label)
+        }
     }
 
     // MARK: Units

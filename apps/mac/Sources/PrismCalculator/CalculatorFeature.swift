@@ -3,7 +3,7 @@ import PrismCore
 import PrismKit
 import SwiftUI
 
-/// Calculator, unit, currency and date answers in the root search.
+/// Calculator, unit, color, currency and date answers in the root search.
 public enum CalculatorFeature {
     @MainActor
     public static func make(context: any PrismContext) -> FeatureContribution {
@@ -12,6 +12,7 @@ public enum CalculatorFeature {
         return FeatureContribution(providers: [
             AnswerProvider(id: "calculator", items: items) { query in InstantAnswers.calculation(query) },
             AnswerProvider(id: "units", items: items) { query in InstantAnswers.unit(query) },
+            AnswerProvider(id: "colors", items: items) { query in InstantAnswers.color(query) },
             AnswerProvider(id: "datetime", items: items) { query in InstantAnswers.dateTime(query).map { [$0] } ?? [] },
             AnswerProvider(id: "currency", items: items) { query in await currencyAnswers(query, rates: rates) },
         ])
@@ -80,7 +81,8 @@ struct AnswerItems {
 
     private func style(_ answer: InstantAnswer) -> PaletteRowStyle {
         let card = PaletteAnswer(input: answer.input, inputDetail: answer.inputDetail,
-                                 output: answer.output, outputDetail: answer.outputDetail)
+                                 output: answer.output, outputDetail: answer.outputDetail,
+                                 swatch: answer.color.map { Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue, opacity: $0.alpha) })
         switch answer.presentation {
         case .row: return .row
         case .card: return .answer(card)
@@ -95,6 +97,7 @@ struct AnswerItems {
         case .currency: .symbol("banknote", tint: .mint)
         case .date: .symbol("calendar", tint: .red)
         case .timeZone: .symbol("globe", tint: .blue)
+        case .color: .symbol("paintpalette", tint: .pink)
         case .failure: .symbol("exclamationmark.triangle.fill", tint: .yellow)
         }
     }

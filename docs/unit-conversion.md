@@ -32,6 +32,9 @@ amount also show the Korean reading, such as `1억 2,345만 6,789` or `13만 8�
 hundreds within a four-digit group read with 천 and 백 (`1억 2천만`). Numbers with a leading zero,
 such as phone numbers, are not read.
 
+A color typed as `#f80`, `#ff8800`, `rgb(255, 136, 0)` or `hsl(32, 100%, 50%)`, with optional alpha, shows the color
+and its HEX, RGB, HSL and SwiftUI values. A hex value needs its `#`, because `123456` is also a number.
+
 Inputs are limited to 160 characters, twelve decimal places, and an absolute amount of 10^12.
 The parser validates comma grouping before removing separators. Different dimensions and temperatures
 below absolute zero produce a provider failure. Unknown units are not guessed. Conversion results use

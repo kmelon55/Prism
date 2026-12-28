@@ -44,7 +44,7 @@ macOS Keychain. Updating the app keeps both.
 
 - App and file search with aliases, favorites, frecency, keyboard navigation and global shortcuts.
 - Clipboard history, snippets with expansion, quicklinks, notes and script commands.
-- Window management, calculator with units, currencies and dates, emoji picker, system commands.
+- Window management, calculator with units, currencies, colors and dates, emoji picker, system commands.
 - Bring-your-own-key AI chat and voice dictation, with local or provider models.
 - Backups and an import from Raycast.
 - English and Korean UI, including Korean search.

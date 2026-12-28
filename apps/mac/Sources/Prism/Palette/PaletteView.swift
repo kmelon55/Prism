@@ -277,12 +277,18 @@ struct PaletteAnswerCard: View {
     var body: some View {
         HStack(spacing: 0) {
             side(answer.input, answer.inputDetail, emphasized: false, reservesDetail: !answer.outputDetail.isEmpty)
-            Image(systemName: "arrow.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(PrismTheme.textMuted)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(PrismTheme.surfaceStrong))
-                .overlay(Circle().strokeBorder(PrismTheme.line))
+            if let swatch = answer.swatch {
+                Circle().fill(swatch)
+                    .frame(width: 44, height: 44)
+                    .overlay(Circle().strokeBorder(PrismTheme.lineStrong))
+            } else {
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(PrismTheme.textMuted)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(PrismTheme.surfaceStrong))
+                    .overlay(Circle().strokeBorder(PrismTheme.line))
+            }
             side(answer.output, answer.outputDetail, emphasized: true, reservesDetail: !answer.inputDetail.isEmpty)
         }
         .frame(height: 108)
